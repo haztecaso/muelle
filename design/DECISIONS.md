@@ -171,3 +171,21 @@ theme's muted text, status colours and strip were adjusted so every pair passes 
   Backups taken before captures exist show "no capture". Captures are taken against prod right after each backup.
 - Proposals marked in the pages: checks (#61), captures and comparison (#67), open as preview (#59), the `umami` and
   `checks` Nix options.
+
+## Round 11: one unified mockup, simplified
+
+`unified/index.html` (built by `unified/build.py` from the round pages) joins everything decided in rounds 1-10 in a
+single page with hash routes, one site per kind (`atelier-ruiz.test` WordPress, `notebook.test` static) so the data
+is consistent across tabs. Simplifications, all proposals until the maintainer agrees:
+
+- **Top bar: dashboard, jobs, backups, alerts, audit log.** The "sites" page is gone (the dashboard already is the
+  site list) and so is the global "checks" page (checks live in the site's tab).
+- **Site tabs, one set per kind:** WordPress Overview, Backups, Checks, Metrics, Config; static Overview, Releases,
+  Checks, Metrics, Config. The Updates tab is folded into the overview's updates box and the Jobs tab into the
+  overview's jobs box plus the global jobs list (`all jobs of this site »`).
+- **Check run and visual diff are one page:** run facts, results, the failed comparison (baseline, this run,
+  difference) and "Accept as new baseline". The separate diff pages (checks and backups) are gone; the backup page
+  already shows the captures side by side.
+- **Restore has no acknowledgement checkbox**: typing the site name and the button that restates the target are the
+  confirmation (as round 6 decided). Promote and roll back keep the same page shape.
+- **Prototype variants removed:** one log style (table), no demo switches. One status per site box.
