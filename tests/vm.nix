@@ -356,7 +356,7 @@
         assert resp == {"ok": False, "error": "unknown action 'rm'"}, resp
 
     with subtest("site backup"):
-        borg = "runuser -u muelle-backup -- env BORG_BASE_DIR=/var/lib/muelle-backup borg"
+        borg = "runuser -u muelle-backup -- env BORG_BASE_DIR=/tmp/borg-test-base borg"
         repo = "/var/lib/borg-test"
         root = "/var/www/wordpress/wp.test"
         machine.succeed(f"{borg} init --encryption=none {repo}")
