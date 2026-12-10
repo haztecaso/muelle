@@ -377,6 +377,7 @@ let
               settings = {
                 root = "/var/www/wordpress/www.blog.test";
                 app_name = "wpblog";
+                backup = null;
               };
               helperUser = "wpblog";
             };
@@ -389,6 +390,7 @@ let
               settings = {
                 root = "/var/www/wordpress/shop.test";
                 app_name = "wpstore";
+                backup = null;
               };
               helperUser = "wpstore";
             };
@@ -641,8 +643,158 @@ let
         };
         root = "/var/www/wordpress/shop.test";
         app_name = "wpstore";
+        backup = null;
       };
     };
+
+    # backups are off until a destination is declared: nothing else changes
+    testBackupsOffByDefault =
+      let
+        c = eval wordpress;
+      in
+      {
+        expr = {
+          json = c.services.muelle.settings.backups;
+          capabilities = c.services.muelle.registry.shop.capabilities;
+          writePaths = c.services.muelle.registry.shop.helper.writePaths;
+          units = lib.filter (lib.hasPrefix "muelle-backup") (lib.attrNames c.systemd.services);
+          user = c.users.users ? muelle-backup;
+        };
+        expected = {
+          json = null;
+          capabilities = [ "inventory" ];
+          writePaths = [ ];
+          units = [ ];
+          user = false;
+        };
+      };
+
+    testBackupsOn =
+      let
+        c = eval (
+          lib.recursiveUpdate wordpress {
+            services.muelle.backups.destinations.nas = {
+              repo = "ssh://u@nas.test/./r";
+              sshKeyFile = "/run/secrets/key";
+            };
+            services.muelle.wordpress.backup.excludes = [
+              "wp-content/extra"
+              "wp-content/cache"
+            ];
+            services.muelle.wordpress.sites.shop.backup.excludes = [ "wp-content/mine" ];
+            services.muelle.wordpress.sites.blog.backup.enable = false;
+          }
+        );
+        shop = c.services.muelle.settings.sites.shop;
+      in
+      {
+        expr = {
+          capabilities = c.services.muelle.registry.shop.capabilities;
+          blog = c.services.muelle.settings.sites.blog.backup;
+          mode = shop.backup.maintenance_mode;
+          spool = shop.backup.spool;
+          excludes = shop.backup.excludes;
+          writePaths = c.services.muelle.registry.shop.helper.writePaths;
+          json = c.services.muelle.settings.backups;
+          units = lib.filter (lib.hasPrefix "muelle-backup") (lib.attrNames c.systemd.services);
+          groups = c.users.users.muelle-backup.extraGroups;
+          credentials = c.systemd.services.muelle-backup.serviceConfig.LoadCredential;
+        };
+        expected = {
+          capabilities = [
+            "inventory"
+            "backup"
+          ];
+          blog = null;
+          mode = "dump";
+          spool = "/var/lib/muelle/backup-spool/shop";
+          excludes = (eval wordpress).services.muelle.wordpress.backup.defaultExcludes ++ [
+            "wp-content/extra"
+            "wp-content/mine"
+          ];
+          writePaths = [
+            "/var/www/wordpress/shop.test"
+            "/var/lib/muelle/backup-spool/shop"
+          ];
+          json = {
+            destinations.nas = {
+              repo = "ssh://u@nas.test/./r";
+              prune = "host";
+              passphrase = false;
+              ssh_key = true;
+            };
+            retention = {
+              within = "1d";
+              daily = 7;
+              weekly = 4;
+              monthly = 12;
+              yearly = 0;
+            };
+            stale_after_hours = 36;
+          };
+          units = [
+            "muelle-backup"
+            "muelle-backup@"
+            "muelle-backups-inventory"
+          ];
+          groups = [ "muelle" ];
+          credentials = [ "key-nas:/run/secrets/key" ];
+        };
+      };
+
+    testBackupsNeedASite = {
+      expr = failedAssertions {
+        services.muelle.backups.destinations.nas.repo = "/r";
+      };
+      expected = [
+        "services.muelle.backups.destinations is set but no site has backups (services.muelle.wordpress.sites.<name>.backup.enable)"
+      ];
+    };
+
+    # registerMysqlBackup is deprecated: it warns only where it has an effect
+    testRegisterMysqlBackup =
+      let
+        warns = c: lib.any (lib.hasInfix "registerMysqlBackup") c.warnings;
+        databases = c: c.services.mysqlBackup.databases;
+      in
+      {
+        expr = {
+          registered = databases (eval wordpress);
+          optedOut = databases (
+            eval (
+              lib.recursiveUpdate wordpress {
+                services.muelle.wordpress.registerMysqlBackup = false;
+              }
+            )
+          );
+          warnsWithMysqlBackup = warns (
+            eval (
+              lib.recursiveUpdate wordpress {
+                services.mysqlBackup.enable = true;
+              }
+            )
+          );
+          silentWithout = warns (eval wordpress);
+          silentOptedOut = warns (
+            eval (
+              lib.recursiveUpdate wordpress {
+                services.mysqlBackup.enable = true;
+                services.muelle.wordpress.registerMysqlBackup = false;
+              }
+            )
+          );
+        };
+        expected = {
+          registered = [
+            "wpblog"
+            "wpstore"
+          ];
+          optedOut = [ ];
+          warnsWithMysqlBackup = true;
+          silentWithout = false;
+          silentOptedOut = false;
+        };
+      };
 
     testHelperUnits =
       let
@@ -1089,5 +1241,9 @@ in
   # for checks.config-parity
   settings =
     (pkgs.formats.json { }).generate "muelle-config.json"
-      (eval wordpress).services.muelle.settings;
+      (eval (
+        lib.recursiveUpdate wordpress {
+          services.muelle.backups.destinations.local.repo = "/var/lib/borg-test";
+        }
+      )).services.muelle.settings;
 }

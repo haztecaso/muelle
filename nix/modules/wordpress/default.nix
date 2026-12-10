@@ -13,6 +13,7 @@ let
   inherit (lib) mkOption mkIf types;
   cfg = config.services.muelle;
   sites = cfg.wordpress.sites;
+  backupOn = s: cfg.backups.destinations != { } && s.backup.enable;
 
   siteModule =
     { config, ... }:
@@ -106,6 +107,28 @@ let
             DENY`) break wp-admin, which frames the site.
           '';
         };
+        backup = {
+          enable = mkOption {
+            type = types.bool;
+            default = true;
+            description = "Back the site up when `services.muelle.backups.destinations` is set.";
+          };
+          maintenanceMode = mkOption {
+            type = types.enum [
+              "off"
+              "dump"
+              "full"
+            ];
+            default = cfg.wordpress.backup.maintenanceMode;
+            defaultText = lib.literalExpression "services.muelle.wordpress.backup.maintenanceMode";
+            description = "See `services.muelle.wordpress.backup.maintenanceMode`.";
+          };
+          excludes = mkOption {
+            type = types.listOf types.str;
+            default = [ ];
+            description = "Paths relative to `root` whose contents are left out, added to the kind's.";
+          };
+        };
       };
     };
 in
@@ -126,22 +149,90 @@ in
     '';
   };
 
+  options.services.muelle.wordpress.backup = {
+    maintenanceMode = mkOption {
+      type = types.enum [
+        "off"
+        "dump"
+        "full"
+      ];
+      default = "dump";
+      description = ''
+        WordPress maintenance mode during a backup. `off`: never. `dump`: while
+        the database is dumped (seconds). `full`: until the files are archived
+        too, so database and files are consistent with each other. A site
+        already in maintenance mode is left as it is.
+      '';
+    };
+    defaultExcludes = mkOption {
+      type = types.listOf types.str;
+      default = [
+        "wp-content/cache"
+        "wp-content/et-cache"
+        "wp-content/uploads-webpc"
+        "wp-content/smush-webp"
+        "wp-content/languages/mo-cache"
+        "wp-content/upgrade"
+        "wp-content/upgrade-temp-backup"
+        "wp-content/updraft"
+        "wp-content/ai1wm-backups"
+        "wp-content/backups-dup-pro"
+      ];
+      description = ''
+        Paths relative to `root` whose contents are not archived (the
+        directories are, empty): regenerable caches and other backup
+        plugins' archives. Replace the list to drop one. After a restore,
+        image conversion copies (`uploads-webpc`) must be regenerated.
+      '';
+    };
+    excludes = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      description = "Further paths for every site, added to `defaultExcludes`.";
+    };
+  };
+
+  options.services.muelle.wordpress.registerMysqlBackup = mkOption {
+    type = types.bool;
+    default = true;
+    description = ''
+      **Deprecated**, removed in muelle 5. Add each site's database to
+      `services.mysqlBackup.databases`. Superseded by `services.muelle.backups`:
+      set it to `false` once the host's own backups no longer need it.
+    '';
+  };
+
   config = mkIf cfg.enable {
     services.muelle.registryEntries = lib.mapAttrsToList (name: s: {
       inherit name;
       kind = "wordpress";
       inherit (s) domain;
       prodUrl = "https://${s.domain}";
-      capabilities = [ "inventory" ];
+      capabilities = [ "inventory" ] ++ lib.optional (backupOn s) "backup";
       helper = {
         user = s.appName;
-        packages = [ pkgs.wp-cli ];
+        packages = [ pkgs.wp-cli ] ++ lib.optional (backupOn s) config.services.mysql.package;
+        writePaths = lib.optionals (backupOn s) [
+          s.root
+          "${cfg.backups.spoolDir}/${name}"
+        ];
         # wp-cli caches downloads under HOME, which is root: keep it in the private /tmp
         environment.WP_CLI_CACHE_DIR = "/tmp/wp-cli-cache";
       };
       settings = {
         root = s.root;
         app_name = s.appName;
+        backup =
+          if backupOn s then
+            {
+              maintenance_mode = s.backup.maintenanceMode;
+              excludes = lib.unique (
+                cfg.wordpress.backup.defaultExcludes ++ cfg.wordpress.backup.excludes ++ s.backup.excludes
+              );
+              spool = "${cfg.backups.spoolDir}/${name}";
+            }
+          else
+            null;
       };
     }) sites;
 
