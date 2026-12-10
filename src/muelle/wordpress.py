@@ -15,7 +15,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import dump
 from .sites import ActionError, ConfigError, Site, build, usage
 
 MAINTENANCE_MODES = ("off", "dump", "full")
@@ -59,6 +58,8 @@ class WordPressSite(Site):
 
 # a single wp-cli call; the helper's RuntimeMaxSec bounds the whole request
 WP_TIMEOUT = 60
+# a dump takes as long as the database is big; the helper's RuntimeMaxSec bounds it
+DUMP_TIMEOUT = 3600
 LIST_FIELDS = "--fields=name,status,version,update,update_version"
 
 
@@ -66,22 +67,22 @@ class WpError(Exception):
     pass
 
 
-def _run(site: WordPressSite, *args: str) -> subprocess.CompletedProcess[str]:
+def _run(site: WordPressSite, *args: str, timeout: float = WP_TIMEOUT) -> subprocess.CompletedProcess[str]:
     exe = shutil.which("wp")
     if exe is None:
         raise WpError("wp-cli not found on PATH")
     # plugins and themes are listed from their files, never loaded: a broken or
     # hostile plugin cannot run in the helper
     cmd = [exe, f"--path={site.root}", "--no-color", "--skip-plugins", "--skip-themes", *args]
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=WP_TIMEOUT, check=False)
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
 
 
-def wp(site: WordPressSite, *args: str) -> str:
+def wp(site: WordPressSite, *args: str, timeout: float = WP_TIMEOUT) -> str:
     """The answer of `wp ARGS`: the last line of its stdout. Every command used
     here answers in one line (a value or JSON), and PHP prints its notices (such
     as deprecations raised by wp-cli's phar) on stdout before it: those go to
     stderr, the helper's journal. WpError with the message if it fails."""
-    r = _run(site, *args)
+    r = _run(site, *args, timeout=timeout)
     if r.returncode != 0:
         raise WpError((r.stderr or r.stdout).strip()[-500:] or f"wp exited with {r.returncode}")
     lines = [line for line in r.stdout.splitlines() if line.strip()]
@@ -146,14 +147,23 @@ def _spool(site: WordPressSite) -> Path:
 
 
 def dump_action(site: WordPressSite, params: dict[str, Any]) -> dict[str, Any]:
-    """Dumps the site's database into its spool, for the backup unit to archive."""
+    """Dumps the site's database into its spool, for the backup unit to archive.
+
+    Through `wp db export`, which connects with the credentials of `wp-config.php`
+    (a password, or the unix socket): sites that came from elsewhere keep theirs."""
     if params:
         raise ActionError("dump takes no params")
     dest = _spool(site) / "db.sql"
+    tmp = dest.with_name(dest.name + ".tmp")
     try:
-        return {"path": str(dest), "bytes": dump.mysql_dump(site.app_name, dest)}
-    except dump.DumpError as e:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        wp(site, "db", "export", str(tmp), "--single-transaction", "--quick", timeout=DUMP_TIMEOUT)
+        tmp.replace(dest)
+        return {"path": str(dest), "bytes": dest.stat().st_size}
+    except (WpError, OSError, subprocess.TimeoutExpired) as e:
         raise ActionError(f"database dump failed: {e}") from e
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def cleanup(site: WordPressSite, params: dict[str, Any]) -> dict[str, Any]:

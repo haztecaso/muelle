@@ -24,6 +24,9 @@ case "$*" in
   "theme list --format=json --fields=name,status,version,update,update_version")
     echo "Error: themes broken" >&2; exit 1 ;;
   "db size --size_format=b") echo 5865472 ;;
+  "db export "*" --single-transaction --quick")
+    [ -n "$WP_FAIL_EXPORT" ] && { echo "Error: boom" >&2; exit 1; }
+    echo "-- dump" > "$3" ;;
   "maintenance-mode status") echo "Maintenance mode is not active." ;;
   "maintenance-mode activate") echo "Success: Activated Maintenance mode." ;;
   "maintenance-mode deactivate") echo "Success: Deactivated Maintenance mode." ;;
@@ -153,19 +156,28 @@ def test_maintenance_actions(wp: Path, tmp_path: Path) -> None:
         wordpress.maintenance(site, {})
 
 
-def test_dump_and_cleanup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_dump_and_cleanup(wp: Path, tmp_path: Path) -> None:
     site = backup_site(tmp_path)
-
-    def fake_dump(db: str, dest: Path) -> int:
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(db)
-        return 2
-
-    monkeypatch.setattr(wordpress.dump, "mysql_dump", fake_dump)
-    assert wordpress.dump_action(site, {}) == {"path": str(tmp_path / "spool" / "db.sql"), "bytes": 2}
-    assert (tmp_path / "spool" / "db.sql").read_text() == "wpa"
+    out = wordpress.dump_action(site, {})
+    dest = tmp_path / "spool" / "db.sql"
+    assert out == {"path": str(dest), "bytes": dest.stat().st_size} and dest.read_text() == "-- dump\n"
+    # wp-cli connects with the credentials of wp-config.php: the call has no database name or password
+    assert "db export" in wp.read_text() and "--single-transaction" in wp.read_text()
+    assert not dest.with_name("db.sql.tmp").exists()
     wordpress.cleanup(site, {})
-    assert not (tmp_path / "spool" / "db.sql").exists()
+    assert not dest.exists()
+
+
+def test_a_failed_dump_leaves_nothing_and_keeps_the_previous_one(
+    wp: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site = backup_site(tmp_path)
+    wordpress.dump_action(site, {})
+    monkeypatch.setenv("WP_FAIL_EXPORT", "1")
+    with pytest.raises(ActionError, match="database dump failed: Error: boom"):
+        wordpress.dump_action(site, {})
+    spool = tmp_path / "spool"
+    assert (spool / "db.sql").read_text() == "-- dump\n" and not (spool / "db.sql.tmp").exists()
 
 
 def test_backup_actions_refuse_a_site_without_backup() -> None:
