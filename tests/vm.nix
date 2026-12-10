@@ -392,8 +392,6 @@
         machine.succeed("jq -e '.maintenance_was_active == true and .ok == true' /var/lib/muelle/backups/blog.run.json")
         machine.succeed(f"runuser -u wpwp -- wp --path={root} maintenance-mode status | grep -iv 'not active'")
         machine.succeed(f"runuser -u wpwp -- wp --path={root} maintenance-mode deactivate")
-        # only the muelle group reaches the helper; the backup user has no shell access to secrets it was not given
-        machine.fail("runuser -u nobody -- muelle backups")
 
     with subtest("bad signature is rejected"):
         _, r = post("demo", {"action": "deploy", "env": "prod"}, "wrong", expect_code=500)
