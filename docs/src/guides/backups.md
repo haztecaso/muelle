@@ -55,7 +55,10 @@ and previews of backups arrive in later releases.
 site or one destination is recorded and the run goes on; the unit exits
 with an error at the end if anything failed. Run one site by hand with
 `systemctl start muelle-backup@<site>`. A lock per destination keeps two
-runs apart.
+runs apart. A `nixos-rebuild switch` or a deploy never restarts these units
+(nor `muelle-inventory`, `muelle-prune` and `muelle-backups-inventory`): a run
+in progress finishes with the version it started with, and the next one uses
+the new one.
 
 ## Maintenance mode
 

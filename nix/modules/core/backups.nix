@@ -57,6 +57,8 @@ let
   );
 
   service = exec: {
+    # a switch must not kill a run in progress, nor wait hours for a new one
+    restartIfChanged = false;
     environment = {
       MUELLE_CONFIG = "${cfg.configFile}";
       BORG_BASE_DIR = "/var/lib/muelle-backup";
