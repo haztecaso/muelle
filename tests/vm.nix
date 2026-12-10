@@ -41,6 +41,7 @@
         openssl
         zip
         curl
+        socat
       ];
 
       services.nginx = {
@@ -309,6 +310,38 @@
         # database and user, authenticated through the unix socket as the site user
         machine.succeed("runuser -u wpwp -- mysql -N -e 'select 1' wpwp")
         machine.fail("runuser -u nobody -- mysql -N -e 'select 1' wpwp")
+
+    with subtest("site inventory"):
+        # install WordPress (offline): the inventory needs wp-config.php and tables
+        root = "/var/www/wordpress/wp.test"
+        # the copy from the store is read-only: hand it to the site user, writable
+        machine.succeed(f"chown -R wpwp:wpwp {root} && chmod -R u+w {root}")
+        wp = f"runuser -u wpwp -- wp --path={root}"
+        machine.succeed(f"{wp} config create --dbname=wpwp --dbuser=wpwp --dbpass= --dbhost=localhost:/run/mysqld/mysqld.sock --skip-check")
+        machine.succeed(f"{wp} core install --url=https://wp.test --title=t --admin_user=a --admin_password=a --admin_email=a@example.test --skip-email")
+        machine.succeed("systemctl is-active muelle-site-blog.socket")
+        out = json.loads(machine.succeed("muelle inventory blog --refresh"))
+        inv = out["blog"]
+        assert inv["kind"] == "wordpress" and "error" not in inv, inv
+        assert re.fullmatch(r"\d+\.\d+(\.\d+)?", inv["core"]["version"]), inv
+        assert inv["db"]["bytes"] > 0 and inv["disk"]["files"] > 0, inv
+        assert isinstance(inv["plugins"]["items"], list), inv
+        # no network in the VM: update checks and checksums fail in place, nothing else does
+        assert "ok" in inv["checksums"], inv
+        # cached, readable by muelle only
+        machine.succeed("test -f /var/lib/muelle/inventory/blog.json")
+        machine.succeed("[ \"$(stat -c %a /var/lib/muelle/inventory)\" = 750 ]")
+        # static: read directly
+        out = json.loads(machine.succeed("muelle inventory demo --refresh"))
+        assert [s["slot"] for s in out["demo"]["slots"]][:2] == ["prod", "next"], out
+        # the timer's service covers every site
+        machine.succeed("systemctl start muelle-inventory.service")
+        machine.succeed("test -f /var/lib/muelle/inventory/prodonly.json")
+        # only the muelle group may connect; only whitelisted actions run
+        sock = "UNIX-CONNECT:/run/muelle/site/blog.sock"
+        machine.fail(f"echo '{{\"action\": \"inventory\"}}' | runuser -u nobody -- socat - {sock}")
+        resp = json.loads(machine.succeed(f"echo '{{\"action\": \"rm\"}}' | runuser -u muelle -- socat - {sock}"))
+        assert resp == {"ok": False, "error": "unknown action 'rm'"}, resp
 
     with subtest("bad signature is rejected"):
         _, r = post("demo", {"action": "deploy", "env": "prod"}, "wrong", expect_code=500)
