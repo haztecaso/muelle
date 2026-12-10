@@ -6,9 +6,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from helpers import make_config
 
 from muelle import backup
-from muelle.config import Config
 from muelle.helper import HelperError
 from muelle.store import BorgError
 from muelle.wordpress import WordPressSite
@@ -45,43 +45,6 @@ def test_locks_are_exclusive_and_released(tmp_path):
         fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
     with lock.open("a") as other:
         fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
-
-
-def make_config(tmp_path, mode="dump", prune="host", dests=("nas", "cloud")):
-    return Config.from_json(
-        {
-            "domain": "m.test",
-            "base_dir": str(tmp_path / "www"),
-            "state_dir": str(tmp_path / "state"),
-            "max_skew": 300,
-            "keep_releases": 3,
-            "keep_previews": 3,
-            "max_artifact_bytes": 1,
-            "max_extracted_bytes": 1,
-            "max_artifact_files": 1,
-            "sites": {
-                "shop": {
-                    "kind": "wordpress",
-                    "root": "/srv/w/shop.test",
-                    "app_name": "wpshop",
-                    "capabilities": ["backup"],
-                    "helper": {"user": "wpshop", "socket": str(tmp_path / "shop.sock")},
-                    "backup": {
-                        "maintenance_mode": mode,
-                        "excludes": ["wp-content/cache"],
-                        "spool": str(tmp_path / "spool"),
-                    },
-                }
-            },
-            "backups": {
-                "destinations": {
-                    d: {"repo": f"r-{d}", "prune": prune, "passphrase": False, "ssh_key": False} for d in dests
-                },
-                "retention": {"within": None, "daily": 7, "weekly": 0, "monthly": 0, "yearly": 0},
-                "stale_after_hours": 36,
-            },
-        }
-    )
 
 
 class FakeStore:
