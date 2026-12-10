@@ -128,6 +128,8 @@
       };
       # a local-path destination must be writable by the unit (see the backups guide)
       systemd.services.muelle-backup.serviceConfig.ReadWritePaths = [ "/var/lib/borg-test" ];
+      systemd.services."muelle-backup@".serviceConfig.ReadWritePaths = [ "/var/lib/borg-test" ];
+      systemd.services.muelle-backups-inventory.serviceConfig.ReadWritePaths = [ "/var/lib/borg-test" ];
     };
 
   testScript = ''

@@ -62,7 +62,8 @@ no backups and assumes nothing of this section):
   user and reads every site's `root` through `CAP_DAC_READ_SEARCH`; it
   writes only to `<stateDir>/backups` and `/var/lib/muelle-backup` (borg's
   cache). A repository at a local path must be writable by the unit
-  (`systemd.services.muelle-backup.serviceConfig.ReadWritePaths`).
+  (`ReadWritePaths` of `systemd.services.muelle-backup`, of
+  `"muelle-backup@"` and of `muelle-backups-inventory`).
 - `services.mysql.package` provides `mariadb-dump`, which the helper of a
   WordPress site runs as the site's user.
 - The helper of a backed-up WordPress site may write to the site's `root`
