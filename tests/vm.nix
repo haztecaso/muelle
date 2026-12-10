@@ -295,6 +295,10 @@
         machine.succeed(f"{wp} -D - -o /dev/null https://wp.test/wp-admin/setup-config.php | grep -i 'X-FastCGI-Cache: BYPASS'")
         # deny rules
         machine.succeed(f"{wp} -o /dev/null -w '%{{http_code}}' https://wp.test/readme.html | grep 403")
+        # before the PHP location: never handed to the pool
+        machine.succeed("install -d /var/www/wordpress/wp.test/wp-content/uploads && echo '<?php echo 1;' > /var/www/wordpress/wp.test/wp-content/uploads/x.php")
+        machine.succeed(f"{wp} -o /dev/null -w '%{{http_code}}' https://wp.test/wp-content/uploads/x.php | grep 403")
+        machine.succeed(f"{wp} -o /dev/null -w '%{{http_code}}' https://wp.test/wp-config.php | grep 403")
         # without wp-config.php, / redirects: cached like any page, then purged
         # from the host itself
         cache = f"{wp} -s -o /dev/null -D - https://wp.test/ | grep -i x-fastcgi-cache"

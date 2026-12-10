@@ -85,17 +85,28 @@ let
             fastcgi_ignore_headers Cache-Control Expires Set-Cookie;
           ''}
         '';
-        "~* /(wp-config.php|readme.html|license.txt)".extraConfig = ''
-          deny all;
-        '';
-        "~* /(?:uploads|files|wp-content|wp-includes|akismet)/.*.php$".extraConfig = ''
-          deny all;
-        '';
-        "~* ^.+.(bak|log|old|orig|original|php#|php~|php_bak|save|swo|swp|sql)$".extraConfig = ''
-          deny all;
-          access_log off;
-          log_not_found off;
-        '';
+        # nginx tries regex locations in order, and NixOS sorts them by
+        # priority, then name: the deny rules must come before the PHP one
+        "~* /(wp-config.php|readme.html|license.txt)" = {
+          priority = 900;
+          extraConfig = ''
+            deny all;
+          '';
+        };
+        "~* /(?:uploads|files|wp-content|wp-includes|akismet)/.*.php$" = {
+          priority = 900;
+          extraConfig = ''
+            deny all;
+          '';
+        };
+        "~* ^.+.(bak|log|old|orig|original|php#|php~|php_bak|save|swo|swp|sql)$" = {
+          priority = 900;
+          extraConfig = ''
+            deny all;
+            access_log off;
+            log_not_found off;
+          '';
+        };
         "/favicon.ico".extraConfig = ''
           log_not_found off;
           access_log off;
