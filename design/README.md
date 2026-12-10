@@ -64,7 +64,7 @@ All text pairs on the ground, the box and the header strip pass WCAG AA (4.5:1) 
 | Top bar | `.topbar > .in` with `<b>`, `<a>`, `.sep`, `.right` | current page `aria-current="page"` (bold) |
 | Breadcrumb strip | `.crumbs > .in` | host first |
 | Page header | `.shead` with `h1`, `.muted` kind, `.right` status | |
-| Section tabs | `nav.snav > a[aria-current]` | square tabs; WordPress: Overview, Backups, Updates, Jobs, Metrics, Config; static: Overview, Releases, Jobs, Config |
+| Section tabs | `nav.snav > a[aria-current]` | square tabs; WordPress: Overview, Backups, Updates, Checks, Jobs, Metrics, Config; static: Overview, Releases, Checks, Jobs, Metrics, Config |
 | Box | `.box > .hd (h2, .muted, .right) + .bd` | the only container; `.mk[data-h]` adds a 4 px edge on a box carrying an alert |
 | Status | `.status[data-s] > .g + word` | `ok warning critical running failed todo` |
 | Key/value list | `dl.kv` | labels muted |
@@ -80,6 +80,8 @@ All text pairs on the ground, the box and the header strip pass WCAG AA (4.5:1) 
 | Notice | `.notice[data-s="info warning error"]` | 4 px left edge; used for errors, old data, work in progress |
 | Empty state | `.empty` | one bold line, one line of explanation, one link |
 | Widgets | `.statsrow`, `.chart`, `.rows` (grey bar behind label + number), `.wgrid` | metrics; one neutral colour |
+| Source code | `.srcbar` + `pre.code > .l` | line numbers by CSS counter; Nix tokens `.k .s .c .a .n`, server-side highlighting, colours in `--syn-*` |
+| Screenshots | `.shot.sm/.md`, `.shots` (3 columns: baseline, current, diff) | placeholders are SVG; diff pixels pink over a faded baseline |
 | Filters | `.filters` | text links separated by `|`, the current one bold |
 | Footer | `.foot` | theme toggle, docs, version and host |
 
@@ -93,6 +95,7 @@ All text pairs on the ground, the box and the header strip pass WCAG AA (4.5:1) 
 | Job page with log (failed, running, ok) | `05-job-log/index.html` |
 | Restore (confirmation) and metrics | `06-restore-metrics/` |
 | Empty, error and waiting states | `08-screens/states.html` |
+| Checks tab, run, visual diff; metrics (Umami, cache, quality); read-only Nix config; backups with captures and comparisons | `10-checks-config/*.html` |
 | Site tabs: releases, promote, roll back, jobs, updates, config (static and WordPress) | `09-site-tabs/*.html` |
 | All of them at 390 px | `07-mobile/index.html` |
 
@@ -118,4 +121,6 @@ Checks (#61) and alerts (#65) are proposals: the pages show where their results 
 - Partial restores (database only, files only): open in #60.
 - Whether the facts column of a static site shows more than the prototype does.
 - Promote, roll back (#13) and applying updates (#64) are shown as proposals.
+- Where the raw Nix and the GitHub link come from: see DECISIONS.md, round 10.
+- Umami integration options (host URL, token file, per-site website id) and its issue.
 - Print styles, keyboard shortcuts, accessibility testing with real assistive technology.

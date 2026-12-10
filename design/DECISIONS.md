@@ -133,3 +133,41 @@ theme's muted text, status colours and strip were adjusted so every pair passes 
   editing in the UI: the source of truth stays in Nix.
 - **Jobs tab:** the global jobs table filtered to the site.
 - Mobile: stacked table cells keep times, sizes and ids unbroken (`nowrap`).
+
+## Round 10: checks tab, metrics with Umami, raw config, captures in backups
+
+- **Config tab shows the raw Nix** of the site, highlighted on the server (tokens: keyword, string, comment, attribute,
+  number; colours checked for contrast in both themes), with the file name, the line range and a link to the file on
+  GitHub. Below it, folded, the evaluated options with defaults. Still read-only.
+  *Open for implementation:* the module system exposes the defining file but not its text or lines. muelle would have
+  to read the file from the flake source at build time (so it can only show files in the store) and the GitHub URL needs
+  an option (a base URL for the configuration repository; the relative path comes from the flake source). Showing code
+  means a secret written inline would be shown too, so it should be opt-in per host and the page warns that
+  secrets belong in `secretFile`. Needs an entry in `host-contract.md` when implemented.
+- **Metrics tab, for both kinds.** Static sites get it too: traffic and errors from the access log do not depend on
+  the kind. Rule: **one box, one data source, a box appears only if its source is enabled for the site**; each box
+  header names its source. Umami is optional, read-only (API token file on the host, website id per site), cached
+  a few minutes, nothing stored by muelle, with an "open in Umami" link and time ranges. It shows visitors, pageviews,
+  bounce rate and visit time with the change against the previous period, a daily chart, top pages, referrers,
+  countries and devices. Without Umami the box says so and links to how to enable it.
+  Other candidate boxes, each with its source: page cache (#73), responses by status class and latency from the access
+  log (#73 open decision), Lighthouse, page weight and broken links (#62), TLS certificate days left (ACME),
+  PHP version and php-fpm pool use (#63), errors from the nginx and PHP logs, disk over time (inventory, borg), backup
+  size and duration trend (borg), check response times (#61), WordPress cron health.
+- **Checks tab, for both kinds** (#61): summary bar (last run, result, baselines, next run), a table of the declared
+  checks with rule and last result, and the runs with their context (update, change, scheduled, manual; for static
+  sites also deploy). The context is the policy, and is explained in its tooltip and on the run page. "Run now" is a
+  form with a target (prod, next, a preview). Definitions stay in Nix: the tab links to them in Config.
+  A run page lists the results and shows the failed visual checks as baseline, current and difference.
+  The visual diff page has three images side by side (no overlay or slider: they need JavaScript) and one button,
+  "Accept as new baseline". It is one click, not a confirmation page, because it is reversible (the previous baseline
+  is kept 30 days) and recorded in the audit log. If the site has an open critical alert, the page says so before
+  you accept.
+- **Backups with captures** (#67, #59): the list gets a thumbnail of the home page, the percentage changed against the
+  previous backup, and what changed (inventory). The percentage here is informational: no pass or fail, no colour,
+  bold when 5% or more, because backups have no threshold. A backup has its own page: facts, captures of several
+  pages and viewports side by side with the previous backup, and the changes since the previous backup (plugins,
+  size, database, page weight, Lighthouse, checks), with previous and next links, restore, and "open as preview".
+  Backups taken before captures exist show "no capture". Captures are taken against prod right after each backup.
+- Proposals marked in the pages: checks (#61), captures and comparison (#67), open as preview (#59), the `umami` and
+  `checks` Nix options.
