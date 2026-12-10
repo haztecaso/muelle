@@ -6,7 +6,7 @@ secrets, and cached in `<stateDir>/backups/<site>.json` (plus
 `muelle backups` only reads the cache. A destination that cannot be read is
 reported as `error`, not raised. A site is `stale` when any destination has
 no archive or its last one is older than `staleAfterHours`; a failed run
-shows in `last_run`, not in `stale`.
+shows in `last_run`, not in `stale` (`muelle backups` exits 1 for both).
 """
 
 import json

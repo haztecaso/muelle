@@ -211,7 +211,15 @@ in
       capabilities = [ "inventory" ] ++ lib.optional (backupOn s) "backup";
       helper = {
         user = s.appName;
-        packages = [ pkgs.wp-cli ] ++ lib.optional (backupOn s) config.services.mysql.package;
+        packages = [
+          pkgs.wp-cli
+        ]
+        ++ lib.optionals (backupOn s) [
+          config.services.mysql.package
+          # wp-cli finds out whether the server is MariaDB with `which`; without it
+          # it falls back to the deprecated `mysqldump` name
+          pkgs.which
+        ];
         writePaths = lib.optionals (backupOn s) [
           s.root
           "${cfg.backups.spoolDir}/${name}"

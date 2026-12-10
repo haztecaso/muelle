@@ -68,7 +68,9 @@ no backups and assumes nothing of this section):
   `wp db export` runs in the helper of a WordPress site, as the site's user,
   with the credentials of `wp-config.php` (a password or the unix socket). A
   dump that takes longer than `services.muelle.siteHelper.timeoutSec` is
-  stopped: raise it for large databases.
+  stopped: raise it for large databases. The helper also has `which`, with
+  which wp-cli detects MariaDB and runs `mariadb-dump` instead of the
+  deprecated `mysqldump` alias.
 - The helper of a backed-up WordPress site may write to the site's `root`
   (wp-cli's maintenance mode writes `.maintenance` there) and to its spool,
   `/var/lib/muelle-backup-spool/<site>`, where the database dump waits for the

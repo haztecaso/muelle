@@ -695,6 +695,12 @@ let
           spool = shop.backup.spool;
           excludes = shop.backup.excludes;
           writePaths = c.services.muelle.registry.shop.helper.writePaths;
+          shopWhich = lib.any (
+            p: lib.hasPrefix "which" p.name
+          ) c.services.muelle.registry.shop.helper.packages;
+          blogWhich = lib.any (
+            p: lib.hasPrefix "which" p.name
+          ) c.services.muelle.registry.blog.helper.packages;
           json = c.services.muelle.settings.backups;
           units = lib.filter (lib.hasPrefix "muelle-backup") (lib.attrNames c.systemd.services);
           groups = c.users.users.muelle-backup.extraGroups;
@@ -716,6 +722,8 @@ let
             "/var/www/wordpress/shop.test"
             "/var/lib/muelle-backup-spool/shop"
           ];
+          shopWhich = true;
+          blogWhich = false;
           json = {
             destinations.nas = {
               repo = "ssh://u@nas.test/./r";
