@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO
 
-from . import index, inventory, protocol, worker
+from . import backup_inventory, index, inventory, protocol, worker
 from . import prune as prune_mod
 from .config import Config
 from .sites import Site
@@ -188,6 +188,21 @@ def show_inventory(config: Config, site: str | None, fresh: bool, quiet: bool, o
     return 1 if failed else 0
 
 
+def show_backups(config: Config, site: str | None, out: IO[str]) -> int:
+    names = [_site(config, site, config.backed_up, "has no backup")] if site else sorted(config.backed_up)
+    sites = {name: backup_inventory.read(config, name) for name in names}
+    try:
+        repos = json.loads((config.state_dir / "backups" / "_destinations.json").read_text())
+    except OSError, ValueError:
+        repos = None
+    json.dump({"sites": sites, "destinations": repos}, out, indent=2)
+    out.write("\n")
+    problems = [n for n, inv in sites.items() if inv is None or inv.get("stale")]
+    if problems:
+        print(f"muelle: no recent backup for {', '.join(problems)}", file=sys.stderr)
+    return 1 if problems else 0
+
+
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="muelle", description="muelle admin CLI")
     sub = p.add_subparsers(dest="command", required=True)
@@ -215,6 +230,8 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("site", nargs="?")
     s.add_argument("--refresh", action="store_true", help="collect now instead of reading the cache")
     s.add_argument("-q", "--quiet", action="store_true", help="print nothing (used by muelle-inventory.timer)")
+    s = sub.add_parser("backups", help="backups of each site per destination, as JSON (exit 1 if stale)")
+    s.add_argument("site", nargs="?")
     return p
 
 
@@ -242,6 +259,8 @@ def run(argv: Sequence[str], config: Config, out: IO[str] = sys.stdout) -> int:
                 show_log(config, args.id, out)
             case "inventory":
                 return show_inventory(config, args.site, args.refresh, args.quiet, out)
+            case "backups":
+                return show_backups(config, args.site, out)
     except CliError as e:
         print(f"muelle: {e}", file=sys.stderr)
         return 1
