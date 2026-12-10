@@ -750,6 +750,30 @@ let
         };
       };
 
+    # a switch restarts a changed one-shot unit and waits for it to end: an
+    # inventory takes minutes and a backup hours, and a run in progress dies
+    testOneshotsAreNotRestartedBySwitch =
+      let
+        c = eval (
+          lib.recursiveUpdate wordpress {
+            services.muelle.backups.destinations.nas = {
+              repo = "ssh://u@nas.test/./r";
+              sshKeyFile = "/run/secrets/key";
+            };
+          }
+        );
+        units = [
+          "muelle-prune"
+          "muelle-inventory"
+          "muelle-backup"
+          "muelle-backup@"
+          "muelle-backups-inventory"
+        ];
+      in
+      {
+        expr = lib.genAttrs units (n: c.systemd.services.${n}.restartIfChanged);
+        expected = lib.genAttrs units (_: false);
+      };
     testBackupsNeedASite = {
       expr = failedAssertions {
         services.muelle.backups.destinations.nas.repo = "/r";

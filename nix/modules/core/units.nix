@@ -93,8 +93,13 @@ in
       # holding the port. In-flight workers die with it and report failure.
     };
 
+    # The one-shot units below (prune, inventory, and the backup ones) are started
+    # by their timer or by hand: a switch must not restart them. Restarting waits
+    # for the run to end (minutes for an inventory, hours for a backup) and kills
+    # one in progress; the next run picks the change up.
     systemd.services.muelle-prune = {
       description = "Prune muelle previews and releases";
+      restartIfChanged = false;
       environment.MUELLE_CONFIG = "${cfg.configFile}";
       serviceConfig = hardening // {
         Type = "oneshot";
@@ -114,6 +119,7 @@ in
 
     systemd.services.muelle-inventory = mkIf (inventoried != { }) {
       description = "Refresh muelle's site inventory";
+      restartIfChanged = false;
       environment.MUELLE_CONFIG = "${cfg.configFile}";
       serviceConfig = hardening // {
         Type = "oneshot";
