@@ -13,7 +13,7 @@ settings.load_profile("muelle")
 @pytest.fixture
 def config(tmp_path: Path) -> Config:
     state = tmp_path / "state"
-    for sub in ("status", "jobs", "spool", "log", "locks", "index"):
+    for sub in ("status", "jobs", "spool", "log", "locks", "index", "inventory"):
         (state / sub).mkdir(parents=True)
     return Config.from_json(
         {
@@ -29,17 +29,38 @@ def config(tmp_path: Path) -> Config:
             "sites": {
                 "demo": {
                     "kind": "static",
-                    "repo": "owner/demo",
+                    "domain": "demo.test",
                     "prod_url": "https://demo.test",
-                    "envs": ["prod", "next", "preview"],
-                    "artifact_url_prefix": "https://api.github.com/repos/owner/demo/",
+                    "capabilities": ["deploy", "inventory"],
+                    "deploy": {
+                        "repo": "owner/demo",
+                        "envs": ["prod", "next", "preview"],
+                        "artifact_url_prefix": "https://api.github.com/repos/owner/demo/",
+                    },
+                    "helper": None,
                 },
                 "prodonly": {
                     "kind": "static",
-                    "repo": "owner/prodonly",
+                    "domain": None,
                     "prod_url": "https://prodonly.test",
-                    "envs": ["prod"],
-                    "artifact_url_prefix": "https://api.github.com/repos/owner/prodonly/",
+                    "capabilities": ["deploy", "inventory"],
+                    "deploy": {
+                        "repo": "owner/prodonly",
+                        "envs": ["prod"],
+                        "artifact_url_prefix": "https://api.github.com/repos/owner/prodonly/",
+                    },
+                    "helper": None,
+                },
+                # not deployed from CI: commands about deploys must skip it
+                "blog": {
+                    "kind": "wordpress",
+                    "domain": "blog.test",
+                    "prod_url": "https://blog.test",
+                    "capabilities": ["inventory"],
+                    "deploy": None,
+                    "helper": {"user": "wpblog", "socket": str(tmp_path / "blog.sock")},
+                    "root": str(tmp_path / "wp"),
+                    "app_name": "wpblog",
                 },
             },
         }

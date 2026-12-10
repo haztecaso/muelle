@@ -15,7 +15,7 @@ import secrets
 import shutil
 import sys
 import time
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager, redirect_stdout
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,6 +24,7 @@ from typing import IO
 from . import index, protocol, worker
 from . import prune as prune_mod
 from .config import Config
+from .sites import Site
 from .state import utc_now
 
 
@@ -31,14 +32,20 @@ class CliError(Exception):
     pass
 
 
-def _site(config: Config, name: str) -> str:
-    if name not in config.sites:
-        raise CliError(f"unknown site '{name}' (known: {', '.join(config.sites)})")
-    return name
+def _site(
+    config: Config, name: str, among: Mapping[str, Site] | None = None, why: str = "is not deployed from CI"
+) -> str:
+    """NAME if it is one of AMONG (default: sites deployed from CI); WHY explains the others."""
+    known = config.deployable if among is None else among
+    if name in known:
+        return name
+    if name in config.sites:
+        raise CliError(f"site '{name}' ({config.sites[name].kind}) {why}")
+    raise CliError(f"unknown site '{name}' (known: {', '.join(known)})")
 
 
 def _sites(config: Config, name: str | None) -> list[str]:
-    return [_site(config, name)] if name else list(config.sites)
+    return [_site(config, name)] if name else list(config.deployable)
 
 
 def _slot(slot: str) -> str:
@@ -57,20 +64,11 @@ def _table(rows: list[list[str]], out: IO[str]) -> None:
         print("  ".join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)).rstrip(), file=out)
 
 
-def _slots(config: Config, site: str) -> list[Path]:
-    """prod, next, then previews newest first."""
-    order = {"prod": 0, "next": 1}
-    slots = [p for p in worker.subdirs(config.base_dir / site) if p.name in order or protocol.is_preview_slot(p.name)]
-    slots.sort(key=lambda p: worker.mtime(p / "meta.json"), reverse=True)
-    slots.sort(key=lambda p: order.get(p.name, 2))
-    return slots
-
-
 def status(config: Config, sites: list[str], out: IO[str]) -> None:
     for site in sites:
         print(f"{site}  {config.sites[site].prod_url}", file=out)
         rows = [["  slot", "branch", "current", "releases", "deployed", "url"]]
-        for slot in _slots(config, site):
+        for slot in worker.slots(config.base_dir / site):
             meta = index.read_meta(slot)
             current = worker.current_release(slot)
             rows.append(

@@ -38,6 +38,16 @@ def test_status_all_sites(config: Config) -> None:
     assert "prodonly  https://prodonly.test" in out
 
 
+def test_status_skips_sites_not_deployed(config: Config) -> None:
+    _, out = run(config, "status")
+    assert "blog" not in out
+
+
+def test_deploy_commands_refuse_other_kinds(config: Config, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(config, "status", "blog")[0] == 1
+    assert "site 'blog' (wordpress) is not deployed from CI" in capsys.readouterr().err
+
+
 def test_unknown_site(config: Config, capsys: pytest.CaptureFixture[str]) -> None:
     assert run(config, "status", "ghost")[0] == 1
     assert "unknown site 'ghost'" in capsys.readouterr().err

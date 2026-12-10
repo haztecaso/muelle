@@ -1,3 +1,4 @@
+import dataclasses
 import hashlib
 import io
 import tarfile
@@ -5,6 +6,7 @@ import zipfile
 from typing import Any
 
 from muelle import protocol
+from muelle.config import Config
 
 
 def make_zip(files: dict[str, str], top: str = "dist") -> bytes:
@@ -52,3 +54,10 @@ def deploy(**overrides: Any) -> dict[str, Any]:
     )
     payload.update(overrides)
     return payload
+
+
+def with_deploy(config: Config, site: str, **changes: Any) -> Config:
+    """CONFIG with fields of SITE's deploy component replaced."""
+    s = config.sites[site]
+    new = dataclasses.replace(s, deploy=dataclasses.replace(config.deploy(site), **changes))
+    return dataclasses.replace(config, sites=config.sites | {site: new})

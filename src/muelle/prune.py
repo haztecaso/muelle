@@ -23,7 +23,7 @@ def deployed_at(slot: Path) -> datetime:
 
 
 def expired(config: Config, site: str, now: datetime) -> list[Path]:
-    ttl = config.sites[site].preview_ttl_days
+    ttl = config.deploy(site).preview_ttl_days
     if ttl is None:
         return []
     cutoff = now - timedelta(days=ttl)
@@ -34,7 +34,7 @@ def prune(config: Config, now: datetime | None = None, sites: list[str] | None =
     """Prunes SITES (default: all); returns how many expired previews were removed."""
     now = now or datetime.now(UTC)
     removed = 0
-    for site in sites or config.sites:
+    for site in sites or config.deployable:
         site_dir = config.base_dir / site
         # same lock as the worker: never races a deploy to this site
         with config.state.lock(site):

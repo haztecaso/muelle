@@ -14,7 +14,7 @@ from string.templatelib import Interpolation, Template
 from typing import Any, TypedDict
 
 from . import protocol
-from .config import Config, Site
+from .config import Config
 from .state import utc_now, write_atomic, write_json_atomic
 
 
@@ -90,7 +90,7 @@ def is_pending(job: Job) -> bool:
     return job["state"] in ("queued", "in_progress")
 
 
-def _job(job: dict[str, Any], site: Site) -> Job:
+def _job(job: dict[str, Any], repo: str, prod: str) -> Job:
     def get(key: str) -> str:
         return str(job.get(key) or "")
 
@@ -106,8 +106,8 @@ def _job(job: dict[str, Any], site: Site) -> Job:
         state=get("state"),
         message=get("message"),
         updated=get("updated"),
-        repo=site.repo,
-        prod=site.prod_url,
+        repo=repo,
+        prod=prod,
     )
 
 
@@ -115,13 +115,14 @@ def collect_jobs(config: Config, now: datetime) -> list[Job]:
     """Per key, the newest job if it is still pending or failed recently: grouped by site, newest first."""
     jobs: list[Job] = []
     for job in latest_jobs(config.state.jobs()).values():
-        site = config.sites.get(str(job.get("site", "")))
+        name = str(job.get("site", ""))
+        site = config.deployable.get(name)
         if site is None or job.get("action") not in SHOWN_ACTIONS:
             continue
         age = MAX_AGE.get(str(job.get("state", "")))
         if age is None or now - _parse(str(job.get("updated", ""))) > age:
             continue
-        jobs.append(_job(job, site))
+        jobs.append(_job(job, config.deploy(name).repo, site.prod_url or ""))
     jobs.sort(key=lambda j: j["updated"], reverse=True)
     jobs.sort(key=lambda j: j["site"])
     return jobs
@@ -137,7 +138,7 @@ def read_meta(slot_dir: Path) -> dict[str, Any]:
 def collect(config: Config) -> list[Entry]:
     """Deployed next/preview slots: grouped by site, next first, then newest first."""
     entries: list[Entry] = []
-    for site_name, site in config.sites.items():
+    for site_name, site in config.deployable.items():
         site_dir = config.base_dir / site_name
         if not site_dir.is_dir():
             continue
@@ -156,8 +157,8 @@ def collect(config: Config) -> list[Entry]:
                     deployed_at=meta["deployed_at"],
                     slot=slot,
                     url=config.url_for(site_name, slot),
-                    repo=site.repo,
-                    prod=site.prod_url,
+                    repo=config.deploy(site_name).repo,
+                    prod=site.prod_url or "",
                     run_url=meta.get("run_url", ""),
                 )
             )
