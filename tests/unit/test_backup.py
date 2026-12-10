@@ -34,8 +34,8 @@ def test_glob_does_not_match_a_site_that_extends_the_name():  # foo vs foo-1
 
 def test_exclude_patterns_exclude_contents_not_the_directory():
     assert backup.exclude_patterns(Path("/srv/w/a.test"), ["wp-content/cache", "wp-content/upgrade/"]) == [
-        "srv/w/a.test/wp-content/cache/**",
-        "srv/w/a.test/wp-content/upgrade/**",
+        "fm:srv/w/a.test/wp-content/cache/*",
+        "fm:srv/w/a.test/wp-content/upgrade/*",
     ]
 
 

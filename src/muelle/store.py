@@ -55,10 +55,10 @@ class BorgStore:
         return r.stdout
 
     def create(self, name: str, paths: Sequence[Path], excludes: Sequence[str]) -> dict[str, Any]:
-        """Archives PATHS as NAME. EXCLUDES are borg `sh:` patterns without the leading slash.
+        """Archives PATHS as NAME. EXCLUDES are complete borg patterns (`fm:path/*`, paths without the leading slash).
 
         Exit 1 (a file vanished while archiving) is a warning, not a failure."""
-        args = ["create", "--json", "--compression", "auto,zstd", *(f"--exclude=sh:{e}" for e in excludes)]
+        args = ["create", "--json", "--compression", "auto,zstd", *(f"--exclude={e}" for e in excludes)]
         return json.loads(self._borg(*args, f"{self.repo}::{name}", *map(str, paths), ok=(0, 1)))
 
     def list(self, glob: str) -> Archives:

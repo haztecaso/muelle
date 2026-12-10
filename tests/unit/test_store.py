@@ -23,10 +23,10 @@ def store(run):
 
 def test_create_builds_the_command():
     run = Run('{"archive": {"name": "n"}}')
-    out = store(run).create("n", [Path("/srv/w/a"), Path("/spool/db.sql")], ["srv/w/a/wp-content/cache/**"])
+    out = store(run).create("n", [Path("/srv/w/a"), Path("/spool/db.sql")], ["fm:srv/w/a/wp-content/cache/*"])
     cmd, kw = run.calls[0]
     assert cmd[:4] == ["borg", "create", "--json", "--compression"]
-    assert "--exclude=sh:srv/w/a/wp-content/cache/**" in cmd
+    assert "--exclude=fm:srv/w/a/wp-content/cache/*" in cmd
     assert cmd[-3:] == ["ssh://u@h.test/./r::n", "/srv/w/a", "/spool/db.sql"]
     assert kw["env"]["BORG_PASSCOMMAND"] == "cat x"
     assert out == {"archive": {"name": "n"}}

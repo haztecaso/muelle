@@ -45,9 +45,11 @@ def archive_glob(site: Site) -> str:
 
 
 def exclude_patterns(root: Path, relative: Iterable[str]) -> list[str]:
-    """borg `sh:` patterns (no leading slash) excluding the contents of each directory under ROOT."""
+    """borg `fm:` patterns (no leading slash) excluding the contents of each directory under ROOT.
+
+    `sh:<dir>/**` would exclude the directory too; `fm:<dir>/*` matches only what is inside it."""
     base = root.as_posix().lstrip("/")
-    return [f"{base}/{rel.strip('/')}/**" for rel in relative]
+    return [f"fm:{base}/{rel.strip('/')}/*" for rel in relative]
 
 
 @contextmanager
