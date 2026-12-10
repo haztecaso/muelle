@@ -26,6 +26,7 @@ option until the configuration is updated.
 - Site names are unique across kinds, and so are prod domains.
 - The config JSON gains `kind` per site. The payload and the action are
   unchanged: workflows need no change.
+- muelle now needs NixOS 26.11 or later.
 - What muelle expects from the host is now written down in
   [Host contract](../explanation/host-contract.md).
 

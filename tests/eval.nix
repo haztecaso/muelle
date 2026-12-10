@@ -9,7 +9,7 @@ let
 
   base = {
     nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
-    system.stateVersion = "26.05";
+    system.stateVersion = "26.11";
     services.muelle = {
       enable = true;
       domain = "muelle.test";

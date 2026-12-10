@@ -6,7 +6,8 @@ through options. Every change that adds an assumption updates this page.
 
 ## NixOS, nginx and systemd
 
-- The host runs NixOS and imports `inputs.muelle.nixosModules.default`.
+- The host runs NixOS 26.11 or later and imports
+  `inputs.muelle.nixosModules.default`.
 - nginx is managed by NixOS (`services.nginx`), and enabled by the
   operator. muelle adds virtual hosts and `appendHttpConfig` to it but
   leaves the rest of nginx alone. A log format named in `accessLogFormat`

@@ -15,7 +15,7 @@ let
         ./modules
         {
           nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
-          system.stateVersion = "26.05";
+          system.stateVersion = "26.11";
         }
       ];
     }).options.services.muelle;
