@@ -94,3 +94,22 @@ def test_usage_counts_regular_files_only(tmp_path: Path) -> None:
     (tmp_path / "link").symlink_to(tmp_path / "d")
     assert usage(tmp_path) == (8, 2)
     assert usage(tmp_path / "missing") == (0, 0)
+
+
+def test_backups_default_to_none(config: Config) -> None:
+    assert config.backups is None
+    assert config.backed_up == {}
+
+
+def test_backups_section_loads(config: Config) -> None:
+    backups = {
+        "destinations": {
+            "nas": {"repo": "ssh://u@nas.test/./r", "prune": "host", "passphrase": False, "ssh_key": True}
+        },
+        "retention": {"within": "1d", "daily": 7, "weekly": 4, "monthly": 12, "yearly": 0},
+        "stale_after_hours": 36,
+    }
+    wp = WORDPRESS | {"capabilities": ["inventory", "backup"]}
+    c = Config.from_json(raw(config, {"wp": wp}) | {"backups": backups})
+    assert c.backups is not None and c.backups.destinations["nas"].prune == "host"
+    assert list(c.backed_up) == ["wp"]
