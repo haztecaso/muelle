@@ -44,7 +44,6 @@
   - [client](reference/python/client.md)
   - [config](reference/python/config.md)
   - [download](reference/python/download.md)
-  - [dump](reference/python/dump.md)
   - [helper](reference/python/helper.md)
   - [index](reference/python/index.md)
   - [inventory](reference/python/inventory.md)

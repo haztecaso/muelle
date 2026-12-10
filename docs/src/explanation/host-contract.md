@@ -64,8 +64,11 @@ no backups and assumes nothing of this section):
   cache). A repository at a local path must be writable by the unit
   (`ReadWritePaths` of `systemd.services.muelle-backup`, of
   `"muelle-backup@"` and of `muelle-backups-inventory`).
-- `services.mysql.package` provides `mariadb-dump`, which the helper of a
-  WordPress site runs as the site's user.
+- `services.mysql.package` provides `mysqldump`/`mariadb-dump`, which
+  `wp db export` runs in the helper of a WordPress site, as the site's user,
+  with the credentials of `wp-config.php` (a password or the unix socket). A
+  dump that takes longer than `services.muelle.siteHelper.timeoutSec` is
+  stopped: raise it for large databases.
 - The helper of a backed-up WordPress site may write to the site's `root`
   (wp-cli's maintenance mode writes `.maintenance` there) and to its spool,
   `/var/lib/muelle-backup-spool/<site>`, where the database dump waits for the
