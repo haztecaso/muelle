@@ -72,7 +72,7 @@ let
           readOnly = true;
           default = "/var/log/nginx/${config.logFilePrefix}-access.log";
           defaultText = lib.literalExpression ''"/var/log/nginx/''${logFilePrefix}-access.log"'';
-          description = "Error log path.";
+          description = "Access log path.";
         };
         maxUploadMB = mkOption {
           type = types.ints.positive;
