@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alerts</title>
+<script src="../../kit/theme.js"></script>
+<script src="../../kit/params.js"></script>
+<link rel="stylesheet" href="../../kit/kit.css">
+<link rel="stylesheet" href="../../kit/components.css">
+<link rel="stylesheet" href="round.css">
+</head>
+<body>
+<header class="topbar"><div class="in"><b>muelle</b> <a href="../02-dashboard/index.html">dashboard</a><span class="sep">|</span><a href="sites.html">sites</a><span class="sep">|</span><a href="jobs.html">jobs</a><span class="sep">|</span><a href="backups.html">backups</a><span class="sep">|</span><a href="checks.html">checks</a><span class="sep">|</span><a href="alerts.html" aria-current=page>alerts (3)</a><span class="sep">|</span><a href="audit.html">audit log</a><span class="right">operator</span></div></header>
+<div class="crumbs"><div class="in"><a href="../02-dashboard/index.html">muelle.example.test</a> / alerts</div></div>
+<main class="page">
+<div class="shead"><h1>Alerts</h1></div>
+<div class="notice" data-s="info" style="margin-bottom:.7rem">Alerts are not defined yet (#65). The list, severities and actions here are a proposal.</div><div class="filters"><a href="#" aria-current=true>open 3</a> | <a href="#">resolved 12</a> <span class="muted">·</span> <a href="#">notification settings »</a></div><section class="box"><table class="tbl wide stack"><thead><tr><th>Severity</th><th>Subject</th><th>Message</th><th>Raised</th><th></th></tr></thead><tbody><tr><td class="nw"><span class="status" data-s="critical"><span class="g">✗</span> critical</span></td><td><a href="#">gabriela-sanz.test</a></td><td>core checksum mismatch: <span class='sha'>wp-includes/version.php</span></td><td class="nw"><time class="d" title="2026-12-10 16:30 UTC">2 hours ago</time></td><td class="nw num"><a href="#">open site »</a></td></tr><tr><td class="nw"><span class="status" data-s="warning"><span class="g">!</span> warning</span></td><td><a href="#">semana-larga.test</a></td><td>last backup 3 days ago (threshold 26 hours)</td><td class="nw"><time class="d" title="2026-12-07 12:10 UTC">3 days ago</time></td><td class="nw num"><a href="#">open backups »</a></td></tr><tr><td class="nw"><span class="status" data-s="warning"><span class="g">!</span> warning</span></td><td><a href="#">zine-archive.test</a></td><td>deploy to next failed: sha256 mismatch</td><td class="nw"><time class="d" title="2026-12-09 18:02 UTC">yesterday</time></td><td class="nw num"><a href="#">open job #1035 »</a></td></tr></tbody></table></section><h2 class="sec">Recently resolved</h2><section class="box"><table class="tbl wide stack"><thead><tr><th>State</th><th>Subject</th><th>Message</th><th>Resolved</th><th></th></tr></thead><tbody><tr><td class="nw muted">✓ resolved</td><td><a href="#">notebook.test</a></td><td>preview 91d0f3e expired</td><td class="nw d muted">2 hours ago</td><td></td></tr><tr><td class="nw muted">✓ resolved</td><td><a href="#">atelier-ruiz.test</a></td><td>last backup older than 26 hours</td><td class="nw d muted">6 days ago</td><td></td></tr><tr><td class="nw muted">✓ resolved</td><td><a href="#">la-alameda.test</a></td><td>core checksum mismatch</td><td class="nw d muted">9 days ago</td><td></td></tr></tbody></table></section>
+</main>
+<footer class="foot"><div class="in"><button type="button" data-theme-toggle>theme: auto</button><span>|</span><a href="#">docs</a><span>|</span><span>muelle 1.x · muelle.example.test</span></div></footer>
+</body></html>

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en" data-a11="a" data-step="1">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Round 6: restore flow</title>
+<script src="../../kit/theme.js"></script>
+<script src="../../kit/params.js"></script>
+<link rel="stylesheet" href="../../kit/kit.css">
+<link rel="stylesheet" href="../../kit/components.css">
+<link rel="stylesheet" href="round.css">
+</head>
+<body data-x>
+<form class="ctl" id="ctl"><b>Round 6a</b>
+  <fieldset><legend>A11 destructive flow</legend>
+    <label><input type="radio" name="a11" value="a"> a one confirmation page</label>
+    <label><input type="radio" name="a11" value="b"> b two steps</label>
+    <label><input type="radio" name="a11" value="c"> c checks and acknowledgement</label></fieldset></form>
+<header class="topbar"><div class="in"><b>muelle</b>
+  <a href="#">dashboard</a><span class="sep">|</span><a href="#" aria-current="page">sites</a><span class="sep">|</span><a href="#">jobs</a><span class="sep">|</span><a href="#">backups</a><span class="sep">|</span><a href="#">checks</a><span class="sep">|</span><a href="#">alerts (3)</a><span class="sep">|</span><a href="#">audit log</a>
+  <span class="right">operator</span></div></header>
+<div class="crumbs"><div class="in"><a href="#">muelle.example.test</a> / <a href="#">sites</a> / <a href="#">kettle-reviews.test</a> / <a href="#">backups</a> / restore</div></div>
+<main class="page"><div class="shead"><h1>kettle-reviews.test</h1><span class="muted">wordpress</span><span class="right"><span class="status" data-s="ok"><span class="g">✓</span> ok</span></span></div><nav class="snav" aria-label="site sections"><a href="#">Overview</a><a href="#" aria-current=page>Backups</a><a href="#">Updates</a><a href="#">Jobs</a><a href="#">Metrics</a><a href="#">Config</a></nav>
+<div class="v v-a"><section class="box"><div class="hd"><h2>Restore from this archive</h2></div><div class="bd"><dl class="kv"><dt>site</dt><dd><a href="#">kettle-reviews.test</a></dd><dt>archive</dt><dd><span class="d">kettle-reviews.test-2026-12-08T12:10</span></dd><dt>taken</dt><dd>2 days ago · <span class="d">2026-12-08 12:10 UTC</span></dd><dt>size</dt><dd><span class="d">17.7 GB</span> · files <span class="d">17.3 GB</span>, database <span class="d">420 MB</span></dd></dl><p class="warnp"><b>Everything that changed since 2026-12-08 12:10 UTC will be replaced</b>: posts, comments, orders and uploads. A safety backup of the current state is taken first and kept for 30 days.</p></div></section>
+<section class="box"><div class="hd"><h2>What will happen</h2></div><div class="bd"><ol class="plan"><li>Safety backup of the current state</li><li>Maintenance mode on</li><li>Extract the archive into a staging directory</li><li>Swap the files and import the database</li><li>Purge the page cache and turn maintenance mode off</li><li>Refresh the inventory and run the checks</li></ol><p class="muted">If a step fails, the site goes back to the safety backup.</p></div></section>
+<section class="box"><div class="hd"><h2>Confirm</h2></div><div class="bd"><form class="confirm" onsubmit="return false"><label>Type the site name to confirm <input type="text" placeholder="kettle-reviews.test" size="24"></label><span class="cbtn"><button type="button">Restore kettle-reviews.test</button> <a href="#">Cancel</a></span></form></div></section></div><div class="v v-b"><div class="s1"><section class="box"><div class="hd"><h2>Restore kettle-reviews.test <span class="muted">step 1 of 2: what to restore</span></h2></div><div class="bd"><dl class="kv"><dt>site</dt><dd><a href="#">kettle-reviews.test</a></dd><dt>archive</dt><dd><span class="d">kettle-reviews.test-2026-12-08T12:10</span></dd><dt>taken</dt><dd>2 days ago · <span class="d">2026-12-08 12:10 UTC</span></dd><dt>size</dt><dd><span class="d">17.7 GB</span> · files <span class="d">17.3 GB</span>, database <span class="d">420 MB</span></dd></dl>
+<fieldset class="scope"><legend>Restore</legend>
+<label><input type="radio" name="scope" checked> files and database <span class="muted">(the whole site, as it was)</span></label>
+<label><input type="radio" name="scope"> database only <span class="muted">(posts, comments, settings; keeps today's uploads)</span></label>
+<label><input type="radio" name="scope"> files only <span class="muted">(themes, plugins, uploads; keeps today's database)</span></label></fieldset>
+<p><button type="button" class="next">Continue</button> <a href="#">Cancel</a></p></div></section></div>
+<div class="s2"><section class="box"><div class="hd"><h2>Restore kettle-reviews.test <span class="muted">step 2 of 2: confirm</span></h2></div><div class="bd"><dl class="kv"><dt>site</dt><dd><a href="#">kettle-reviews.test</a></dd><dt>archive</dt><dd><span class="d">kettle-reviews.test-2026-12-08T12:10</span></dd><dt>taken</dt><dd>2 days ago · <span class="d">2026-12-08 12:10 UTC</span></dd><dt>size</dt><dd><span class="d">17.7 GB</span> · files <span class="d">17.3 GB</span>, database <span class="d">420 MB</span></dd></dl><dl class="kv"><dt>restoring</dt><dd><b>files and database</b></dd></dl><p class="warnp"><b>Everything that changed since 2026-12-08 12:10 UTC will be replaced</b>: posts, comments, orders and uploads. A safety backup of the current state is taken first and kept for 30 days.</p><ol class="plan"><li>Safety backup of the current state</li><li>Maintenance mode on</li><li>Extract the archive into a staging directory</li><li>Swap the files and import the database</li><li>Purge the page cache and turn maintenance mode off</li><li>Refresh the inventory and run the checks</li></ol><p class="muted">If a step fails, the site goes back to the safety backup.</p><form class="confirm" onsubmit="return false"><label>Type the site name to confirm <input type="text" placeholder="kettle-reviews.test" size="24"></label><span class="cbtn"><button type="button">Restore kettle-reviews.test</button> <a href="#">Cancel</a></span></form><p><a href="#" class="back">« back to step 1</a></p></div></section></div></div><div class="v v-c"><section class="box"><div class="hd"><h2>Restore from this archive</h2></div><div class="bd"><dl class="kv"><dt>site</dt><dd><a href="#">kettle-reviews.test</a></dd><dt>archive</dt><dd><span class="d">kettle-reviews.test-2026-12-08T12:10</span></dd><dt>taken</dt><dd>2 days ago · <span class="d">2026-12-08 12:10 UTC</span></dd><dt>size</dt><dd><span class="d">17.7 GB</span> · files <span class="d">17.3 GB</span>, database <span class="d">420 MB</span></dd></dl><p class="warnp"><b>Everything that changed since 2026-12-08 12:10 UTC will be replaced</b>: posts, comments, orders and uploads. A safety backup of the current state is taken first and kept for 30 days.</p></div></section>
+<section class="box"><div class="hd"><h2>Checks before starting</h2></div><div class="bd"><ul class="pre"><li><span class="status" data-s="ok"><span class="g">✓</span> free disk</span> <span class="muted">78 GB free, about 36 GB needed</span></li><li><span class="status" data-s="ok"><span class="g">✓</span> no other job</span> <span class="muted">nothing is running for this site</span></li><li><span class="status" data-s="ok"><span class="g">✓</span> backup destination</span> <span class="muted">reachable</span></li><li><span class="status" data-s="warning"><span class="g">!</span> downtime</span> <span class="muted">the site is in maintenance mode for about 14 minutes (the last restore took <span class="d">14 min 2 s</span>)</span></li></ul></div></section>
+<section class="box"><div class="hd"><h2>What will happen</h2></div><div class="bd"><ol class="plan"><li>Safety backup of the current state</li><li>Maintenance mode on</li><li>Extract the archive into a staging directory</li><li>Swap the files and import the database</li><li>Purge the page cache and turn maintenance mode off</li><li>Refresh the inventory and run the checks</li></ol><p class="muted">If a step fails, the site goes back to the safety backup.</p></div></section>
+<section class="box"><div class="hd"><h2>Confirm</h2></div><div class="bd"><form class="confirm" onsubmit="return false"><label>Type the site name to confirm <input type="text" placeholder="kettle-reviews.test" size="24"></label><label class="ack"><input type="checkbox"> I understand the site will be in maintenance mode and that changes made since the archive was taken will be replaced</label><span class="cbtn"><button type="button">Restore kettle-reviews.test</button> <a href="#">Cancel</a></span></form></div></section></div></main>
+<footer class="foot"><div class="in"><button type="button" data-theme-toggle>theme: auto</button><span>|</span><a href="#">docs</a><span>|</span><span>muelle 1.x · muelle.example.test</span></div></footer>
+<script>
+(function () {
+  var root = document.documentElement, q = new URLSearchParams(location.search);
+  ["a11"].forEach(function (k) {
+    var v = q.get(k) || root.dataset[k]; root.dataset[k] = v;
+    var r = document.querySelector('input[name="'+k+'"][value="'+v+'"]'); if (r) r.checked = true;
+  });
+  document.getElementById("ctl").addEventListener("change", function (e) {
+    root.dataset[e.target.name] = e.target.value; q.set(e.target.name, e.target.value);
+    history.replaceState(null, "", "?" + q.toString());
+  });
+  document.querySelectorAll(".next").forEach(function(b){b.addEventListener("click",function(){root.dataset.step="2";});});document.querySelectorAll(".back").forEach(function(b){b.addEventListener("click",function(e){e.preventDefault();root.dataset.step="1";});});
+})();
+</script>
+</body></html>

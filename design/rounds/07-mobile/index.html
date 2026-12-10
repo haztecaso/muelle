@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Round 7: mobile</title>
+<link rel="stylesheet" href="round.css">
+</head>
+<body>
+<form class="ctl" id="ctl">
+  <b>Round 7</b> <span>A13 decided: top bar wraps, section tabs as a stacked list</span>
+  <fieldset><legend>theme</legend>
+    <label><input type="radio" name="theme" value="light"> light</label>
+    <label><input type="radio" name="theme" value="dark"> dark</label></fieldset>
+</form>
+<p class="note">Each frame is a real page at 390 px wide, scrollable. The same pages open in the browser at any width.</p>
+<div class="frames" id="frames">
+  <figure><figcaption>dashboard</figcaption><iframe data-src="../02-dashboard/index.html" title="dashboard"></iframe></figure>
+  <figure><figcaption>site: overview (static)</figcaption><iframe data-src="../04-site-page/index.html?site=notebook" title="site"></iframe></figure>
+  <figure><figcaption>site: overview (WordPress, alert)</figcaption><iframe data-src="../04-site-page/index.html?site=gabriela" title="site with alert"></iframe></figure>
+  <figure><figcaption>job and log</figcaption><iframe data-src="../05-job-log/index.html?job=1035" title="job"></iframe></figure>
+  <figure><figcaption>restore</figcaption><iframe data-src="../06-restore-metrics/restore.html?a11=a" title="restore"></iframe></figure>
+  <figure><figcaption>metrics</figcaption><iframe data-src="../06-restore-metrics/metrics.html?a12=a" title="metrics"></iframe></figure>
+</div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search), root = document.documentElement;
+  ["theme"].forEach(function (k) {
+    var v = q.get(k) || root.dataset[k] || (k === "theme" ? "light" : "a"); root.dataset[k] = v;
+    var r = document.querySelector('input[name="' + k + '"][value="' + v + '"]'); if (r) r.checked = true;
+  });
+  function load() {
+    document.querySelectorAll("iframe").forEach(function (f) {
+      var u = new URL(f.dataset.src, location.href);
+      u.searchParams.set("bare", "1"); u.searchParams.set("theme", root.dataset.theme);
+      f.src = u.toString();
+    });
+  }
+  load();
+  document.getElementById("ctl").addEventListener("change", function (e) {
+    root.dataset[e.target.name] = e.target.value; q.set(e.target.name, e.target.value);
+    history.replaceState(null, "", "?" + q.toString()); load();
+  });
+})();
+</script>
+</body></html>

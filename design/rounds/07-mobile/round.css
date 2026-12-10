@@ -1,0 +1,11 @@
+body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #ddd; color: #111; }
+.ctl { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; align-items: baseline;
+  background: #111; color: #eee; font: 12px/1.4 monospace; padding: .3rem 1rem; }
+.ctl fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: .7rem; align-items: baseline; }
+.ctl legend { float: left; color: #9ad; margin-right: .5rem; }
+.ctl label { white-space: nowrap; cursor: pointer; }
+.note { margin: .6rem 1rem; color: #444; }
+.frames { display: flex; flex-wrap: wrap; gap: 1.2rem; padding: 0 1rem 2rem; }
+figure { margin: 0; }
+figcaption { font: 12px monospace; margin-bottom: .25rem; }
+iframe { width: 390px; height: 780px; border: 1px solid #111; background: #fff; display: block; }
