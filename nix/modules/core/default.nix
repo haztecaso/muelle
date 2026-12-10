@@ -14,6 +14,7 @@ in
   imports = [
     ./registry.nix
     ./helper.nix
+    ./backups.nix
     ./settings.nix
     ./units.nix
   ];
