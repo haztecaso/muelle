@@ -18,8 +18,8 @@ Then declare the muelle domain and your sites:
     enable = true;
     domain = "muelle.example.com";     # hooks, status, listing; previews at *.muelle.example.com
     acmeHost = "example.com";          # cert covering muelle.example.com and *.muelle.example.com
-    previewVhost = { };                # e.g. { enableAuth = true; } for your own auth gate
-    sites.mysite = {
+    gateVhost = { };                   # e.g. { enableAuth = true; } for your own auth gate
+    static.sites.mysite = {
       repo = "octocat/mysite";
       secretFile = config.age.secrets."muelle-mysite".path;
       # muelle declares the prod vhost: HTTPS, root, try_files, per-site logs
@@ -39,7 +39,7 @@ Then declare the muelle domain and your sites:
 ```
 
 Without `domain`, muelle declares no prod vhost: set `prodUrl` and point
-your own vhost at `services.muelle.sites.<name>.root`.
+your own vhost at `services.muelle.static.sites.<name>.root`.
 `accessLogFormat` picks a `log_format` (defined elsewhere) for the prod
 access logs. Every option is listed in the [NixOS options](../reference/options.md)
 reference.

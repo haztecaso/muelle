@@ -52,7 +52,7 @@ each can be changed or dropped (`null`) on its own, globally or per site:
 A site meant to be embedded drops or relaxes the last two:
 
 ```nix
-services.muelle.sites.mysite.headers = {
+services.muelle.static.sites.mysite.headers = {
   X-Frame-Options = null;
   Content-Security-Policy = "frame-ancestors https://partner.example";
 };

@@ -13,9 +13,27 @@ nix build .#docs            # this site, into ./result
 nix flake check             # also module eval tests, config parity, docs, links and the NixOS VM test
 ```
 
-The NixOS module is in `nix/modules`: `core/` (site table, config JSON, admin
-CLI, systemd units), `nginx/` (the `domain` vhost and what every vhost
-shares) and `static/` (prod, preview and redirect vhosts of static sites).
+The NixOS module is in `nix/modules`: `core/` plus one directory per kind of
+site.
+
+- `core/`: the site registry (`registry.nix`), the CI options of sites
+  deployed from CI (`ci.nix`), the config JSON and admin CLI
+  (`settings.nix`), and the systemd units (`units.nix`). Core reads sites
+  only through the registry, never from a kind's options.
+- `nginx/`: the `domain` vhost and what every vhost shares (headers, gate).
+- `static/`: `services.muelle.static.sites`, with the prod, preview and apex
+  vhosts of static sites.
+
+A new kind gets its own directory and namespace
+(`services.muelle.<kind>.sites`), imports `core/ci.nix` into its site
+submodule if it is deployed from CI, and adds its sites to
+`services.muelle.registryEntries`. See
+[Architecture](explanation/architecture.md#kinds-and-the-registry).
+
+Every assumption about the host (gate, certificates, DNS, services managed
+by NixOS) is written down in the [Host contract](explanation/host-contract.md);
+a change that adds one updates that page. Coupling to external technologies
+follows [ADR 0001](explanation/decisions/0001-decoupling.md).
 
 ## Documentation
 
@@ -48,6 +66,17 @@ rejects tag references); Dependabot bumps the SHAs and their version
 comments, and `flake-update.yml` opens a weekly `flake.lock` PR that merges
 itself when ci passes.
 
-To release, tag a commit on `main` with `vX.Y.Z` and push the tag:
-`release.yml` creates the GitHub release and moves the floating major tag;
-see [Protocol versioning](explanation/protocol.md).
+The whole repository follows semver, with two public interfaces: the NixOS
+module options (**Host**) and the action inputs and payload (**CI
+action**). A major release happens when either breaks; see
+[Versioning and pinning the action](guides/versioning.md). Deprecate first:
+new options ship in a minor next to the ones they replace, the old ones
+warn, and removals are batched into the next major, each with an entry in
+[Upgrade notes](guides/upgrading.md).
+
+To release, tag a commit on `main` with `vX.Y.Z` and push the tag (only
+with the maintainer's approval): `release.yml` creates the GitHub release
+and moves the floating major tag. Its notes start with a **Host** section
+pointing to the upgrade notes and a **CI action** section that says when
+the action (`action.yml`, `muelle.client`, `muelle.protocol`) is unchanged
+since the previous release; see [Protocol versioning](explanation/protocol.md).

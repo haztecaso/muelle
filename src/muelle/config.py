@@ -17,6 +17,9 @@ def _tuples(data: dict[str, Any], *keys: str) -> dict[str, Any]:
 
 @dataclass(frozen=True)
 class Site:
+    """A site deployed from CI, of any kind (`services.muelle.<kind>.sites`)."""
+
+    kind: str
     repo: str
     prod_url: str
     envs: tuple[str, ...]

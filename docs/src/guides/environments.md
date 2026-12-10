@@ -4,7 +4,7 @@ Each site has up to three environments:
 
 | env       | URL                                       |
 |-----------|-------------------------------------------|
-| `prod`    | `https://<sites.<name>.domain>` (vhost declared by muelle), or your own vhost rooted at `services.muelle.sites.<name>.root` |
+| `prod`    | `https://<static.sites.<name>.domain>` (vhost declared by muelle), or your own vhost rooted at `services.muelle.static.sites.<name>.root` |
 | `next`    | `https://next-<site>.<domain>`            |
 | `preview` | `https://<hash>-<site>.<domain>` (new URL per commit) |
 
@@ -29,8 +29,8 @@ With `previewApex = "example.com"`, `next.example.com` and
 `<hash>.example.com` 302 to `<slot>-<site>.<domain>`, so previews can be
 reached under the site's own domain, behind the same gate.
 
-Add `publicPreviews = true` to serve them there instead, without
-`previewVhost`: `next.example.com` and `<hash>.example.com` are public, and
+Add `publicPreviews = true` to serve them there instead, without the
+gate (`gateVhost`, `previewVhost`): `next.example.com` and `<hash>.example.com` are public, and
 CI, the listing and the admin CLI report those URLs.
 `<slot>-<site>.<domain>` keeps its gate. Previews then share a site with
 prod: read [Gating previews](previews.md#public-previews) first.
@@ -46,7 +46,7 @@ with `Cache-Control: public, max-age=31536000, immutable`, so browsers keep
 them a year without revalidating:
 
 ```nix
-services.muelle.sites.mysite.immutablePaths = [ "/_astro/" ];
+services.muelle.static.sites.mysite.immutablePaths = [ "/_astro/" ];
 ```
 
 Everything else keeps nginx's `ETag` and `Last-Modified` revalidation, and a
@@ -73,7 +73,7 @@ the branch itself (GitHub OIDC,
 - Previews are removed when a site has more than `keepPreviews` (10).
 - `muelle-prune.timer` removes previews daily (or on demand with
   `muelle prune`) once their last deploy is older than `previewTtlDays`
-  (30, per site `sites.<name>.previewTtlDays`; null disables).
+  (30, per site `static.sites.<name>.previewTtlDays`; null disables).
 - Deleting a branch removes its previews if the workflow has a teardown job
   and a `concurrency` group shared with the branch's deploys, as in
   [Your first workflow](../getting-started/first-workflow.md). Without the

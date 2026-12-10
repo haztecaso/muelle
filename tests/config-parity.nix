@@ -36,6 +36,7 @@ pkgs.runCommand "muelle-config-parity"
     # null must stay None (any branch), not become the dataclass default
     assert config.sites["prodonly"].prod_branches is None, config.sites["prodonly"]
     assert config.sites["demo"].prod_branches == ("main",), config.sites["demo"]
+    assert config.sites["demo"].kind == "static", config.sites["demo"]
     EOF
     touch $out
   ''

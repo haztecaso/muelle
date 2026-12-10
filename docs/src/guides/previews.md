@@ -5,11 +5,11 @@ of `domain` reveals branch names and URLs. Gate both.
 
 ## Where to put the gate
 
-- `previewVhost`: a `services.nginx.virtualHosts.<name>` module merged into
+- `gateVhost`: a `services.nginx.virtualHosts.<name>` module merged into
   every next/preview vhost and into the `domain` vhost (the listing), e.g.
-  an auth gate: `previewVhost = { enableAuth = true; };` with your own
+  an auth gate: `gateVhost = { enableAuth = true; };` with your own
   auth module, or `{ basicAuthFile = "/run/secrets/htpasswd"; }`.
-- `sites.<name>.previewVhost`: added to one site's next/preview vhost.
+- `static.sites.<name>.previewVhost`: added to one site's next/preview vhost.
 - `indexVhost`: added to the `domain` vhost only.
 
 Gate `location /` only: `/hooks/` and `/status/` are separate locations and
@@ -30,7 +30,7 @@ listing. Treat their content as untrusted:
 
 So:
 
-- Gate next and previews (`previewVhost`).
+- Gate next and previews (`gateVhost`).
 - Use host-only cookies for the gate (no `Domain` attribute), so each
   preview signs in on its own.
 - If you deploy branches from people you do not trust, serve `domain` from
@@ -41,7 +41,7 @@ So:
 ## Public previews
 
 `publicPreviews = true` serves a site's next and previews on
-`next.<previewApex>` and `<hash>.<previewApex>`, without `previewVhost`
+`next.<previewApex>` and `<hash>.<previewApex>`, without the gate
 (see [Environments and URLs](environments.md#under-the-sites-own-domain)).
 Anyone with the URL can open them, and their content shares a site with
 prod: a preview's JavaScript can set cookies for `.<previewApex>` and make
@@ -50,13 +50,13 @@ comes from people you trust and prod keeps no session or cookies a
 preview could abuse. `next.<previewApex>` is easy to guess; a preview's
 hash is not. They are sent with `X-Robots-Tag: noindex, nofollow`.
 
-The listing stays behind `previewVhost` and `indexVhost`.
+The listing stays behind `gateVhost` and `indexVhost`.
 
-Since `previewVhost` is not merged there, the site's own nginx settings for
+Since neither `gateVhost` nor `previewVhost` is merged there, the site's own nginx settings for
 these vhosts go in `publicPreviewVhost`, for example its 404 page:
 
 ```nix
-services.muelle.sites.mysite = {
+services.muelle.static.sites.mysite = {
   extraConfig = "error_page 404 /404.html;";                   # prod
   previewVhost.extraConfig = "error_page 404 /404.html;";      # <slot>-mysite.<domain>
   publicPreviewVhost.extraConfig = "error_page 404 /404.html;"; # next/<hash>.<previewApex>

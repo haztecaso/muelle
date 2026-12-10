@@ -15,12 +15,12 @@ only holds what the code does not tell you.
   provider, network layout or host topology; it takes them as options.
 - Every assumption muelle makes about the host (auth gate, headers set by a
   proxy, ACME certs, DNS, services managed by NixOS) is written down in
-  `docs/src/explanation/host-contract.md` (added in #51). A change that adds
-  one updates that page.
+  `docs/src/explanation/host-contract.md`. A change that adds one updates
+  that page.
 - Technology coupling is tracked in ADR 0001
-  (`docs/src/explanation/decisions/0001-decoupling.md`, added in #51): ports
-  and adapters, one adapter until a second is needed. Check it when a change
-  touches GitHub, borg, a web stack or the host topology.
+  (`docs/src/explanation/decisions/0001-decoupling.md`): ports and adapters,
+  one adapter until a second is needed. Check it when a change touches
+  GitHub, borg, a web stack or the host topology.
 
 ## Conventions
 

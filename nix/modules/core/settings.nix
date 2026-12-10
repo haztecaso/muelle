@@ -9,6 +9,7 @@
 let
   inherit (lib) mkOption mkIf types;
   cfg = config.services.muelle;
+  deployable = lib.filterAttrs (_: e: lib.elem "deploy" e.capabilities) cfg.registry;
 
   # admin CLI: runs as muelle (like the worker) with the module's config
   cli = pkgs.writeShellScriptBin "muelle" ''
@@ -40,14 +41,16 @@ in
         max_artifact_bytes = cfg.maxArtifactBytes;
         max_extracted_bytes = cfg.maxExtractedBytes;
         max_artifact_files = cfg.maxArtifactFiles;
-        sites = lib.mapAttrs (_: s: {
-          inherit (s) envs repo;
-          prod_url = s.prodUrl;
-          public_apex = s.publicApex;
-          preview_ttl_days = s.previewTtlDays;
-          prod_branches = s.prodBranches;
-          artifact_url_prefix = "${cfg.artifactUrlBase}/${s.repo}/";
-        }) cfg.sites;
+        # sites deployed from CI, of every kind
+        sites = lib.mapAttrs (_: e: {
+          inherit (e) kind;
+          inherit (e.ci) envs repo;
+          prod_url = e.prodUrl;
+          public_apex = e.ci.publicApex;
+          preview_ttl_days = e.ci.previewTtlDays;
+          prod_branches = e.ci.prodBranches;
+          artifact_url_prefix = "${cfg.artifactUrlBase}/${e.ci.repo}/";
+        }) deployable;
       };
       description = "Contents of the config JSON, generated from the options.";
     };

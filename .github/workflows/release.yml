@@ -18,6 +18,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # the previous release tag, to tell whether the action changed
+          fetch-depth: 0
       - name: Move major tag
         shell: bash
         run: |
@@ -28,4 +31,25 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+        shell: bash
+        # two sections, one per public interface (docs/src/guides/versioning.md),
+        # prepended to the generated notes
+        run: |
+          set -euo pipefail
+          prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' "$GITHUB_SHA^" 2>/dev/null || true)
+          upgrading="https://haztecaso.github.io/muelle/guides/upgrading.html"
+          {
+            echo "## Host"
+            echo
+            echo "Changes needed in the host configuration, if any: [Upgrade notes]($upgrading)."
+            echo
+            echo "## CI action"
+            echo
+            # what the action runs: action.yml, the client and the protocol it imports
+            if [ -n "$prev" ] && git diff --quiet "$prev" "$GITHUB_SHA" -- action.yml src/muelle/client.py src/muelle/protocol.py; then
+              echo "CI: no changes since $prev, the Dependabot bump is safe."
+            else
+              echo "The action changed${prev:+ since $prev}: see the changes below and [Protocol versioning](https://haztecaso.github.io/muelle/explanation/protocol.html)."
+            fi
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --notes-file notes.md

@@ -119,7 +119,7 @@ def test_prod_branches_null_allows_any(config: Config) -> None:
 
 
 def test_prod_branches_from_json(config: Config) -> None:
-    data = {"repo": "o/r", "prod_url": "u", "envs": ["prod"], "artifact_url_prefix": "p"}
+    data = {"kind": "static", "repo": "o/r", "prod_url": "u", "envs": ["prod"], "artifact_url_prefix": "p"}
     assert Config.from_json(_raw(config, data | {"prod_branches": ["a"]})).sites["x"].prod_branches == ("a",)
     assert Config.from_json(_raw(config, data | {"prod_branches": None})).sites["x"].prod_branches is None
 
