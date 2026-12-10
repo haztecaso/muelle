@@ -421,12 +421,12 @@ let
             cache = has "skip_cache" v."www.blog.test".extraConfig;
             # parity with the module it was ported from: no muelle headers
             hsts = has "Strict-Transport-Security" v."www.blog.test".extraConfig;
-            php = has "fastcgi_pass php-wpblog;" v."www.blog.test".locations."~ .php$".extraConfig;
+            php = has "fastcgi_pass php-wpblog;" v."www.blog.test".locations."~ \\.php$".extraConfig;
           };
           shop = {
             body = has "client_max_body_size 400M;" v."shop.test".extraConfig;
             header = has ''add_header X-Content-Type-Options "nosniff" always;'' v."shop.test".extraConfig;
-            cache = has "fastcgi_cache_valid 200 30d;" v."shop.test".locations."~ .php$".extraConfig;
+            cache = has "fastcgi_cache_valid 200 30d;" v."shop.test".locations."~ \\.php$".extraConfig;
             purge = lib.attrNames (lib.filterAttrs (n: _: lib.hasInfix "purge" n) v."shop.test".locations);
           };
           upstream = lib.attrNames c.services.nginx.upstreams."php-wpblog".servers;

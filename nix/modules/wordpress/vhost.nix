@@ -55,7 +55,7 @@ let
           set $skip_cache 0;
           if ($request_method = POST) { set $skip_cache 1; }
           if ($query_string != "") { set $skip_cache 1; }
-          if ($request_uri ~* "/wp-admin/|/xmlrpc.php|wp-.*.php|/feed/|index.php|sitemap(_index)?.xml") {
+          if ($request_uri ~* "/wp-admin/|/xmlrpc\.php|wp-.*\.php|/feed/|index\.php|sitemap(_index)?\.xml") {
             set $skip_cache 1;
           }
           if ($http_cookie ~* "comment_author|wordpress_[a-f0-9]+|wp-postpass|wordpress_no_cache|wordpress_logged_in") {
@@ -69,7 +69,7 @@ let
         "/".extraConfig = ''
           try_files $uri $uri/ /index.php?$args;
         '';
-        "~ .php$".extraConfig = ''
+        "~ \\.php$".extraConfig = ''
           fastcgi_split_path_info ^(.+\.php)(/.+)$;
           fastcgi_intercept_errors on;
           fastcgi_pass php-${s.appName};
@@ -87,19 +87,19 @@ let
         '';
         # nginx tries regex locations in order, and NixOS sorts them by
         # priority, then name: the deny rules must come before the PHP one
-        "~* /(wp-config.php|readme.html|license.txt)" = {
+        "~* /(wp-config\\.php|readme\\.html|license\\.txt)" = {
           priority = 900;
           extraConfig = ''
             deny all;
           '';
         };
-        "~* /(?:uploads|files|wp-content|wp-includes|akismet)/.*.php$" = {
+        "~* /(?:uploads|files|wp-content|wp-includes|akismet)/.*\\.php$" = {
           priority = 900;
           extraConfig = ''
             deny all;
           '';
         };
-        "~* ^.+.(bak|log|old|orig|original|php#|php~|php_bak|save|swo|swp|sql)$" = {
+        "~* ^.+\\.(bak|log|old|orig|original|php#|php~|php_bak|save|swo|swp|sql)$" = {
           priority = 900;
           extraConfig = ''
             deny all;
@@ -117,7 +117,7 @@ let
           access_log off;
         '';
         # static assets
-        "~* .(js|css|ico)$".extraConfig = ''
+        "~* \\.(js|css|ico)$".extraConfig = ''
           expires max;
           log_not_found off;
         '';
