@@ -46,7 +46,7 @@ One archive per site and destination, named
 holding:
 
 - the site's `root`, minus the excludes, and
-- the dump of its database, `<stateDir>/backup-spool/<site>/db.sql`.
+- the dump of its database, `/var/lib/muelle-backup-spool/<site>/db.sql`.
 
 To restore, extract both and import the dump with `wp db import`. Restores
 and previews of backups arrive in later releases.

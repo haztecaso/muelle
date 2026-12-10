@@ -140,7 +140,7 @@ in
       type = types.str;
       internal = true;
       readOnly = true;
-      default = "${cfg.stateDir}/backup-spool";
+      default = "/var/lib/muelle-backup-spool";
       description = "Where each site's helper leaves its database dump, `<spoolDir>/<site>/db.sql`.";
     };
   };
@@ -155,8 +155,10 @@ in
     users.groups.muelle-backup = { };
 
     systemd.tmpfiles.rules = [
-      "d ${cfg.stateDir}/backups 0755 muelle-backup muelle-backup -"
-      "d ${cfg.stateDir}/backups/locks 0700 muelle-backup muelle-backup -"
+      # owned by muelle, like stateDir (tmpfiles refuses other owners below it);
+      # the backup user writes through its group
+      "d ${cfg.stateDir}/backups 0775 muelle muelle-backup -"
+      "d ${cfg.stateDir}/backups/locks 0770 muelle muelle-backup -"
       "d ${bcfg.spoolDir} 0755 root root -"
     ]
     ++ lib.mapAttrsToList (

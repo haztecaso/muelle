@@ -107,14 +107,14 @@ BACKUP_SITE: dict[str, Any] = {
     "root": "/srv/w/a.test",
     "app_name": "wpa",
     "capabilities": ["backup"],
-    "backup": {"maintenance_mode": "dump", "excludes": ["wp-content/cache"], "spool": "/var/lib/muelle/backup-spool/a"},
+    "backup": {"maintenance_mode": "dump", "excludes": ["wp-content/cache"], "spool": "/var/lib/muelle-backup-spool/a"},
 }
 
 
 def test_site_with_backup() -> None:
     site = wordpress.WordPressSite.from_json("a", BACKUP_SITE)
     assert site.backup == wordpress.WordPressBackup(
-        maintenance_mode="dump", excludes=("wp-content/cache",), spool=Path("/var/lib/muelle/backup-spool/a")
+        maintenance_mode="dump", excludes=("wp-content/cache",), spool=Path("/var/lib/muelle-backup-spool/a")
     )
 
 

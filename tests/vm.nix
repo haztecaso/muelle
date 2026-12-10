@@ -375,7 +375,7 @@
         assert "wp-content/cache/junk" not in listing, listing
         assert re.search(r"wp-content/cache$", listing, re.M), "the directory itself is archived: " + listing
         # dump spool cleaned, maintenance mode left off
-        machine.fail("test -e /var/lib/muelle/backup-spool/blog/db.sql")
+        machine.fail("test -e /var/lib/muelle-backup-spool/blog/db.sql")
         machine.succeed(f"runuser -u wpwp -- wp --path={root} maintenance-mode status | grep -i 'not active'")
         # one site by hand: the instance runs the same code; two archives now
         machine.succeed("systemctl start muelle-backup@blog.service")

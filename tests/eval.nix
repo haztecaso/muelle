@@ -707,14 +707,14 @@ let
           ];
           blog = null;
           mode = "dump";
-          spool = "/var/lib/muelle/backup-spool/shop";
+          spool = "/var/lib/muelle-backup-spool/shop";
           excludes = (eval wordpress).services.muelle.wordpress.backup.defaultExcludes ++ [
             "wp-content/extra"
             "wp-content/mine"
           ];
           writePaths = [
             "/var/www/wordpress/shop.test"
-            "/var/lib/muelle/backup-spool/shop"
+            "/var/lib/muelle-backup-spool/shop"
           ];
           json = {
             destinations.nas = {

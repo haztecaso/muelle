@@ -94,5 +94,5 @@ Under `<stateDir>/backups/`, written by the backup units (user
 | `_destinations.json` | per destination, the repository's `total_size` and `deduplicated_size` |
 | `locks/<destination>.lock` | one lock per destination |
 
-`<stateDir>/backup-spool/<site>/db.sql` holds a site's database dump only
+`/var/lib/muelle-backup-spool/<site>/db.sql` holds a site's database dump only
 while a backup runs (mode 0700, owned by the site's user).
