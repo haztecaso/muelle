@@ -644,6 +644,81 @@ let
       };
     };
 
+    testHelperUnits =
+      let
+        c = eval (
+          lib.recursiveUpdate wordpress {
+            services.muelle.siteHelper.memoryMax = "256M";
+          }
+        );
+        socket = c.systemd.sockets.muelle-site-shop;
+        service = c.systemd.services."muelle-site-shop@";
+      in
+      {
+        expr = {
+          sockets = lib.filter (lib.hasPrefix "muelle-site-") (lib.attrNames c.systemd.sockets);
+          inherit (socket) wantedBy;
+          inherit (socket.socketConfig)
+            ListenStream
+            Accept
+            SocketGroup
+            SocketMode
+            MaxConnections
+            ;
+          inherit (service.serviceConfig)
+            User
+            MemoryMax
+            CPUQuota
+            RuntimeMaxSec
+            StandardInput
+            StandardOutput
+            ProtectSystem
+            NoNewPrivileges
+            ;
+          exec = lib.hasSuffix "/bin/muelle-site-helper shop" service.serviceConfig.ExecStart;
+          wpCli = lib.any (p: lib.hasPrefix "wp-cli" p.name) service.path;
+          cacheDir = service.environment.WP_CLI_CACHE_DIR;
+        };
+        expected = {
+          sockets = [
+            "muelle-site-blog"
+            "muelle-site-shop"
+          ];
+          wantedBy = [ "sockets.target" ];
+          ListenStream = "/run/muelle/site/shop.sock";
+          Accept = true;
+          SocketGroup = "muelle";
+          SocketMode = "0660";
+          MaxConnections = 4;
+          User = "wpstore";
+          MemoryMax = "256M";
+          CPUQuota = "50%";
+          RuntimeMaxSec = 120;
+          StandardInput = "socket";
+          StandardOutput = "socket";
+          ProtectSystem = "strict";
+          NoNewPrivileges = true;
+          exec = true;
+          wpCli = true;
+          cacheDir = "/tmp/wp-cli-cache";
+        };
+      };
+    # static sites have no helper; their inventory is refreshed by the timer anyway
+    testInventoryTimer = {
+      expr = {
+        helpers = lib.filter (lib.hasPrefix "muelle-site-") (lib.attrNames default.systemd.sockets);
+        timer = default.systemd.timers.muelle-inventory.timerConfig.OnCalendar;
+        exec = lib.hasSuffix "/bin/muelle inventory --refresh --quiet" default.systemd.services.muelle-inventory.serviceConfig.ExecStart;
+        dir = lib.elem "d /var/lib/muelle/inventory 0750 muelle muelle -" default.systemd.tmpfiles.rules;
+      };
+      expected = {
+        helpers = [ ];
+        timer = "daily";
+        exec = true;
+        dir = true;
+      };
+    };
+
     testCliInstalled = {
       expr = lib.any (
         p: p.name == "muelle" && p.meta.priority or 5 < 5

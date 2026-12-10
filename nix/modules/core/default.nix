@@ -86,6 +86,7 @@ in
       "d ${cfg.stateDir}/jobs 0750 muelle muelle 30d"
       "d ${cfg.stateDir}/locks 0750 muelle muelle -"
       "d ${cfg.stateDir}/index 0755 muelle muelle -"
+      "d ${cfg.stateDir}/inventory 0750 muelle muelle -"
     ]
     ++ lib.mapAttrsToList (name: _: "d ${cfg.baseDir}/${name} 0755 muelle muelle -") deployable;
   };
