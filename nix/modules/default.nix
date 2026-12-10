@@ -1,8 +1,12 @@
 # services.muelle: options shared by every part of the module.
 #
-#   core/    user, directories, config JSON, admin CLI, webhook and prune units
+#   core/    site registry, user, directories, config JSON, admin CLI,
+#            webhook and prune units, CI options of deployed sites
 #   nginx/   the muelle domain vhost (hooks, status, listing), shared headers
-#   static/  static sites: prod, next/preview and preview apex vhosts
+#   static/  static sites (static.sites): prod, next/preview and apex vhosts
+#
+# Each kind declares its sites under services.muelle.<kind>.sites and adds
+# them to the registry; core reads only the registry.
 {
   lib,
   pkgs,
@@ -16,6 +20,19 @@ in
     ./core
     ./nginx
     ./static
+    # v4.0.0: no aliases, evaluation fails with these messages
+    (lib.mkRemovedOptionModule [ "services" "muelle" "sites" ] ''
+      Sites are declared per kind since muelle 4.0.0: move them to
+      services.muelle.static.sites (same options).
+    '')
+    (lib.mkRemovedOptionModule [ "services" "muelle" "previewVhost" ] ''
+      Renamed to services.muelle.gateVhost in muelle 4.0.0 (it also gates the listing).
+      The per-site services.muelle.static.sites.<name>.previewVhost keeps its name.
+    '')
+    (lib.mkRemovedOptionModule [ "services" "muelle" "securityHeaders" ] ''
+      Deprecated since muelle 3.2.0, removed in 4.0.0: set services.muelle.headers
+      (name = value; null drops one) instead.
+    '')
   ];
 
   options.services.muelle = {

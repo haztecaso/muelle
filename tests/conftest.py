@@ -28,12 +28,14 @@ def config(tmp_path: Path) -> Config:
             "max_artifact_files": 100,
             "sites": {
                 "demo": {
+                    "kind": "static",
                     "repo": "owner/demo",
                     "prod_url": "https://demo.test",
                     "envs": ["prod", "next", "preview"],
                     "artifact_url_prefix": "https://api.github.com/repos/owner/demo/",
                 },
                 "prodonly": {
+                    "kind": "static",
                     "repo": "owner/prodonly",
                     "prod_url": "https://prodonly.test",
                     "envs": ["prod"],

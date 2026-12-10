@@ -14,7 +14,7 @@ let
       enable = true;
       domain = "muelle.test";
       acmeHost = "muelle.test";
-      sites = lib.mkDefault {
+      static.sites = lib.mkDefault {
         demo = {
           repo = "owner/demo";
           secretFile = "/run/secrets/demo";
@@ -75,12 +75,12 @@ let
       expected = [ ];
     };
     testEmptySites = {
-      expr = failedAssertions { services.muelle.sites = lib.mkForce { }; };
-      expected = [ "services.muelle.sites must not be empty" ];
+      expr = failedAssertions { services.muelle.static.sites = lib.mkForce { }; };
+      expected = [ "services.muelle: no sites declared (e.g. services.muelle.static.sites)" ];
     };
     testInvalidNames = {
       expr = failedAssertions {
-        services.muelle.sites = lib.mkForce {
+        services.muelle.static.sites = lib.mkForce {
           Bad_name = {
             repo = "o/a";
             secretFile = "/s";
@@ -94,13 +94,13 @@ let
         };
       };
       expected = [
-        "services.muelle.sites.Bad_name: name must match [a-z0-9][a-z0-9-]* and not be prod or next"
-        "services.muelle.sites.next: name must match [a-z0-9][a-z0-9-]* and not be prod or next"
+        "services.muelle.static.sites.Bad_name: name must match [a-z0-9][a-z0-9-]* and not be prod or next"
+        "services.muelle.static.sites.next: name must match [a-z0-9][a-z0-9-]* and not be prod or next"
       ];
     };
     testDuplicateDomains = {
       expr = failedAssertions {
-        services.muelle.sites = lib.mkForce {
+        services.muelle.static.sites = lib.mkForce {
           a = {
             repo = "o/a";
             secretFile = "/s";
@@ -124,11 +124,13 @@ let
           };
         };
       };
-      expected = [ "services.muelle.sites: two sites share the same domain" ];
+      expected = [
+        "services.muelle: services.muelle.static.sites.a, services.muelle.static.sites.b share the domain same.test"
+      ];
     };
     testPreviewApexAssertions = {
       expr = failedAssertions {
-        services.muelle.sites = lib.mkForce {
+        services.muelle.static.sites = lib.mkForce {
           a = {
             repo = "o/a";
             secretFile = "/s";
@@ -150,15 +152,178 @@ let
         };
       };
       expected = [
-        "services.muelle.sites: two sites share the same previewApex"
-        "services.muelle.sites.c: publicPreviews needs previewApex"
+        "services.muelle.static.sites: two sites share the same previewApex"
+        "services.muelle.static.sites.c: publicPreviews needs previewApex"
       ];
     };
+
+    # a second kind, standing in for the ones to come
+    testDuplicateNamesAcrossKinds = {
+      expr = failedAssertions {
+        services.muelle.registryEntries = [
+          {
+            name = "demo";
+            kind = "other";
+          }
+        ];
+      };
+      expected = [
+        "services.muelle: site demo is declared more than once (services.muelle.static.sites.demo, services.muelle.other.sites.demo); site names are unique across kinds"
+      ];
+    };
+    testDomainsUniqueAcrossKinds = {
+      expr = failedAssertions {
+        services.muelle.registryEntries = [
+          {
+            name = "blog";
+            kind = "other";
+            domain = "demo.test";
+          }
+        ];
+      };
+      expected = [
+        "services.muelle: services.muelle.static.sites.demo, services.muelle.other.sites.blog share the domain demo.test"
+      ];
+    };
+    testDeployNeedsCi = {
+      expr = failedAssertions {
+        services.muelle.registryEntries = [
+          {
+            name = "blog";
+            kind = "other";
+            capabilities = [ "deploy" ];
+          }
+        ];
+      };
+      expected = [ "services.muelle.other.sites.blog: the deploy capability needs ci and prodUrl" ];
+    };
+    # v4.0.0 renames fail evaluation with a pointer to the new option
+    testRemovedOptions =
+      let
+        messages = module: map (a: a.message) (lib.filter (a: !a.assertion) (eval module).assertions);
+      in
+      {
+        expr = {
+          sites = lib.any (lib.hasInfix "services.muelle.static.sites") (messages {
+            services.muelle.sites.demo.repo = "owner/demo";
+          });
+          previewVhost = lib.any (lib.hasInfix "services.muelle.gateVhost") (messages {
+            services.muelle.previewVhost.basicAuthFile = "/run/htpasswd";
+          });
+          securityHeaders = lib.any (lib.hasInfix "services.muelle.headers") (messages {
+            services.muelle.securityHeaders = "";
+          });
+          siteSecurityHeaders =
+            lib.elem
+              "services.muelle.static.sites.demo.securityHeaders was removed in muelle 4.0.0: set services.muelle.static.sites.demo.headers (name = value; null drops one) instead"
+              (messages {
+                # replaces the default sites
+                services.muelle.static.sites.demo = {
+                  repo = "owner/demo";
+                  secretFile = "/run/secrets/demo";
+                  domain = "demo.test";
+                  securityHeaders = "";
+                };
+              });
+        };
+        expected = {
+          sites = true;
+          previewVhost = true;
+          securityHeaders = true;
+          siteSecurityHeaders = true;
+        };
+      };
+
+    testRegistry = {
+      expr = lib.mapAttrs (_: e: {
+        inherit (e)
+          kind
+          domain
+          prodUrl
+          capabilities
+          ;
+        repo = e.ci.repo;
+      }) default.services.muelle.registry;
+      expected = {
+        demo = {
+          kind = "static";
+          domain = "demo.test";
+          prodUrl = "https://demo.test";
+          capabilities = [ "deploy" ];
+          repo = "owner/demo";
+        };
+        prodonly = {
+          kind = "static";
+          domain = null;
+          prodUrl = "https://prodonly.test";
+          capabilities = [ "deploy" ];
+          repo = "owner/prodonly";
+        };
+        pub = {
+          kind = "static";
+          domain = "pub.test";
+          prodUrl = "https://pub.test";
+          capabilities = [ "deploy" ];
+          repo = "owner/pub";
+        };
+      };
+    };
+    # hooks, credentials, directories and the config JSON only cover deployed sites
+    testDeployCapability =
+      let
+        c = eval {
+          services.muelle.registryEntries = [
+            {
+              name = "blog";
+              kind = "other";
+              domain = "blog.test";
+            }
+          ];
+        };
+      in
+      {
+        expr = {
+          registry = lib.attrNames c.services.muelle.registry;
+          settings = lib.attrNames c.services.muelle.settings.sites;
+          hooks = lib.attrNames c.services.webhook.hooksTemplated;
+          credentials = c.systemd.services.webhook.serviceConfig.LoadCredential;
+          dirs = lib.filter (lib.hasPrefix "d /var/www/muelle/") c.systemd.tmpfiles.rules;
+        };
+        expected = {
+          registry = [
+            "blog"
+            "demo"
+            "prodonly"
+            "pub"
+          ];
+          settings = [
+            "demo"
+            "prodonly"
+            "pub"
+          ];
+          hooks = [
+            "demo"
+            "prodonly"
+            "pub"
+          ];
+          credentials = [
+            "muelle-demo:/run/secrets/demo"
+            "muelle-prodonly:/run/secrets/prodonly"
+            "muelle-pub:/run/secrets/pub"
+          ];
+          dirs = [
+            "d /var/www/muelle/demo 0755 muelle muelle -"
+            "d /var/www/muelle/prodonly 0755 muelle muelle -"
+            "d /var/www/muelle/pub 0755 muelle muelle -"
+          ];
+        };
+      };
 
     testSettings = {
       expr = default.services.muelle.settings.sites;
       expected = {
         demo = {
+          kind = "static";
           repo = "owner/demo";
           envs = [
             "prod"
@@ -172,6 +337,7 @@ let
           artifact_url_prefix = "https://api.github.com/repos/owner/demo/";
         };
         prodonly = {
+          kind = "static";
           repo = "owner/prodonly";
           envs = [ "prod" ];
           prod_url = "https://prodonly.test";
@@ -181,6 +347,7 @@ let
           artifact_url_prefix = "https://api.github.com/repos/owner/prodonly/";
         };
         pub = {
+          kind = "static";
           repo = "owner/pub";
           envs = [
             "prod"
@@ -247,11 +414,11 @@ let
         return = "302 https://$muelle_slot-demo.muelle.test$request_uri";
       };
     };
-    # served on the apex, and the gate of previewVhost stays off it
+    # served on the apex, and gateVhost stays off it
     testPublicVhost =
       let
         v = vhosts (eval {
-          services.muelle.previewVhost.basicAuthFile = "/run/htpasswd";
+          services.muelle.gateVhost.basicAuthFile = "/run/htpasswd";
         });
       in
       {
@@ -282,7 +449,7 @@ let
       let
         # replaces the default sites, so both are spelled out
         v = vhosts (eval {
-          services.muelle.sites = {
+          services.muelle.static.sites = {
             pub = {
               repo = "owner/pub";
               secretFile = "/run/secrets/pub";
@@ -325,17 +492,17 @@ let
         };
       };
 
-    # previewVhost, sites.<name>.previewVhost and indexVhost deep-merge
+    # gateVhost, static.sites.<name>.previewVhost and indexVhost deep-merge
     # with each other and with muelle's own definitions
     testVhostMerge =
       let
         v = vhosts (eval {
-          services.muelle.previewVhost = {
+          services.muelle.gateVhost = {
             basicAuthFile = "/run/htpasswd";
             locations."/a".return = "200 a";
           };
-          services.muelle.previewVhost.locations."/a".extraConfig = "# second definition";
-          services.muelle.sites.demo.previewVhost.locations."/b".return = "200 b";
+          services.muelle.gateVhost.locations."/a".extraConfig = "# second definition";
+          services.muelle.static.sites.demo.previewVhost.locations."/b".return = "200 b";
           services.muelle.indexVhost.locations."/".extraConfig = "# gate";
         });
       in
@@ -386,7 +553,7 @@ let
       expr =
         (builtins.tryEval
           (vhosts (eval {
-            services.muelle.previewVhost.notAnOption = true;
+            services.muelle.gateVhost.notAnOption = true;
           }))."muelle-preview-demo".root
         ).success;
       expected = false;
@@ -405,7 +572,7 @@ let
     testSecurityHeadersOff = {
       expr = map (v: lib.hasInfix "Strict-Transport-Security" v.extraConfig) (
         muelleVhosts (eval {
-          services.muelle.securityHeaders = "";
+          services.muelle.headers.Strict-Transport-Security = null;
         })
       );
       expected = [
@@ -451,7 +618,7 @@ let
       let
         v = vhosts (eval {
           services.muelle.headers.Referrer-Policy = "no-referrer";
-          services.muelle.sites = {
+          services.muelle.static.sites = {
             demo = {
               repo = "owner/demo";
               secretFile = "/run/secrets/demo";
@@ -499,19 +666,10 @@ let
           ];
         };
       };
-    testSecurityHeadersDeprecated = {
-      expr =
-        lib.any (lib.hasInfix "securityHeaders is deprecated")
-          (eval {
-            services.muelle.securityHeaders = "";
-          }).warnings;
-      expected = true;
-    };
-
     testImmutablePaths =
       let
         c = eval {
-          services.muelle.sites = {
+          services.muelle.static.sites = {
             demo = {
               repo = "owner/demo";
               secretFile = "/run/secrets/demo";

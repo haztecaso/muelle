@@ -69,7 +69,7 @@ pkgs.stdenvNoCC.mkDerivation {
       echo "# NixOS options"
       echo
       echo "Generated from the module in [\`nix/modules\`](https://github.com/haztecaso/muelle/tree/main/nix/modules)."
-      echo "Every option is under \`services.muelle\`; site options under \`services.muelle.sites.<name>\`."
+      echo "Every option is under \`services.muelle\`; sites are declared per kind, static sites under \`services.muelle.static.sites.<name>\`."
       echo
       cat ${optionsDoc.optionsCommonMark}
     } > docs/src/reference/options.md

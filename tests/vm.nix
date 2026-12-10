@@ -70,7 +70,7 @@
         artifactUrlBase = "http://127.0.0.1:8080/repos";
         hookRateLimit = "600r/m";
         accessLogFormat = "withHost";
-        sites.demo = {
+        static.sites.demo = {
           repo = "owner/demo";
           secretFile = "/etc/muelle-demo";
           domain = "demo.test";
@@ -78,7 +78,7 @@
           previewApex = "demo.test";
           immutablePaths = [ "/_astro/" ];
         };
-        sites.pub = {
+        static.sites.pub = {
           repo = "owner/pub";
           secretFile = "/etc/muelle-pub";
           domain = "pub.test";
@@ -95,7 +95,7 @@
             }
           '';
         };
-        sites.prodonly = {
+        static.sites.prodonly = {
           repo = "owner/prodonly";
           secretFile = "/etc/muelle-prodonly";
           prodUrl = "https://prodonly.test";

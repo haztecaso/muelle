@@ -9,6 +9,8 @@ let
   inherit (lib) mkIf;
   cfg = config.services.muelle;
   muelle = cfg.package;
+  # one hook and one credential per site deployed from CI
+  deployable = lib.filterAttrs (_: e: lib.elem "deploy" e.capabilities) cfg.registry;
 
   # every muelle unit: write access to baseDir and stateDir only
   hardening = {
@@ -77,14 +79,14 @@ in
       verbose = false;
       inherit (cfg) port;
       environment.MUELLE_CONFIG = "${cfg.configFile}";
-      hooksTemplated = lib.mapAttrs hook cfg.sites;
+      hooksTemplated = lib.mapAttrs hook deployable;
     };
 
     # refresh the listing on (re)start, e.g. after sites change
     systemd.services.webhook.preStart = "${muelle}/bin/muelle index";
 
     systemd.services.webhook.serviceConfig = hardening // {
-      LoadCredential = lib.mapAttrsToList (name: s: "muelle-${name}:${s.secretFile}") cfg.sites;
+      LoadCredential = lib.mapAttrsToList (name: e: "muelle-${name}:${e.ci.secretFile}") deployable;
       # Default KillMode (control-group) on purpose: the unit's main process is
       # a wrapper script, so KillMode=process would leave the old daemon
       # holding the port. In-flight workers die with it and report failure.

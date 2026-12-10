@@ -11,19 +11,13 @@
 let
   inherit (lib) mkIf;
   cfg = config.services.muelle;
+  sites = cfg.static.sites;
 
   escapeRe = lib.replaceStrings [ "." "-" ] [ "\\." "\\-" ];
   headers = import ../headers.nix lib;
 
-  # site headers over the global ones, or the deprecated add_header lines
-  siteHeaders =
-    s:
-    if s.securityHeaders != null then
-      s.securityHeaders
-    else if cfg.securityHeaders != null then
-      cfg.securityHeaders
-    else
-      headers.render (cfg.headers // s.headers);
+  # site headers over the global ones
+  siteHeaders = s: headers.render (cfg.headers // s.headers);
 
   # immutablePaths: a server-level add_header fed by a map, not a location,
   # so it neither drops the other headers nor bypasses a gate on `/`
@@ -37,7 +31,7 @@ let
           "~^${lib.escapeRegex p}" "public, max-age=31536000, immutable";
         '') s.immutablePaths
       }}
-    '') (lib.filterAttrs (_: s: s.immutablePaths != [ ]) cfg.sites)
+    '') (lib.filterAttrs (_: s: s.immutablePaths != [ ]) sites)
   );
   # nginx sends no header for an empty value: everything else is untouched.
   # Without `always`: a 404 under those paths is not cached for a year.
@@ -64,7 +58,7 @@ let
       + responseHeaders name s
       + s.extraConfig;
     }
-  ) (lib.filterAttrs (_: s: s.domain != null) cfg.sites);
+  ) (lib.filterAttrs (_: s: s.domain != null) sites);
 
   previewVhosts = lib.mapAttrs' (
     name: s:
@@ -83,13 +77,13 @@ let
           ''
           + responseHeaders name s;
         }
-        cfg.previewVhost
+        cfg.gateVhost
         s.previewVhost
       ];
     })
-  ) (lib.filterAttrs (_: s: lib.any (e: e != "prod") s.envs) cfg.sites);
+  ) (lib.filterAttrs (_: s: lib.any (e: e != "prod") s.envs) sites);
 
-  # unlike the preview vhost, never merges previewVhost: public means ungated.
+  # unlike the preview vhost, never merges the gate: public means ungated.
   # Public ones merge the site's publicPreviewVhost instead.
   apexVhosts = lib.mapAttrs' (
     name: s:
@@ -124,7 +118,7 @@ let
           ]
       );
     })
-  ) (lib.filterAttrs (_: s: s.previewApex != null) cfg.sites);
+  ) (lib.filterAttrs (_: s: s.previewApex != null) sites);
 in
 {
   config = mkIf cfg.enable {

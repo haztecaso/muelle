@@ -3,6 +3,32 @@
 Changes to the host configuration needed when updating the flake input.
 Releases not listed need none.
 
+## v3.x to v4.0.0
+
+Sites are now declared per kind, each kind under its own namespace
+(`services.muelle.<kind>.sites`); static sites are the only kind so far.
+Renamed with no alias: evaluation fails with a message naming the new
+option until the configuration is updated.
+
+| v3                                   | v4                                          |
+|--------------------------------------|---------------------------------------------|
+| `services.muelle.sites.<name>`       | `services.muelle.static.sites.<name>`       |
+| `services.muelle.previewVhost`       | `services.muelle.gateVhost`                 |
+| `services.muelle.securityHeaders`    | removed: `services.muelle.headers`          |
+| `sites.<name>.securityHeaders`       | removed: `static.sites.<name>.headers`      |
+
+- Per-site options keep their names, including
+  `static.sites.<name>.previewVhost`: only the global `previewVhost` is
+  renamed, because it also gates the listing.
+- `securityHeaders` (global and per site), deprecated since v3.2.0, is
+  removed. Set `headers` (`name = value`; `null` drops one) instead; to send
+  no headers at all, set each one to `null`.
+- Site names are unique across kinds, and so are prod domains.
+- The config JSON gains `kind` per site. The payload and the action are
+  unchanged: workflows need no change.
+- What muelle expects from the host is now written down in
+  [Host contract](../explanation/host-contract.md).
+
 ## v3.1.0 to v3.2.0
 
 - Every vhost now also sends `Referrer-Policy: strict-origin-when-cross-origin`,

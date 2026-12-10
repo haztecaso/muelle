@@ -20,8 +20,11 @@
 # Explanation
 
 - [Architecture](explanation/architecture.md)
+- [Host contract](explanation/host-contract.md)
 - [Security model](explanation/security.md)
 - [Protocol versioning](explanation/protocol.md)
+- [Decisions](explanation/decisions/index.md)
+  - [0001: Decoupling](explanation/decisions/0001-decoupling.md)
 
 # Reference
 

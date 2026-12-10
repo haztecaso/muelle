@@ -49,8 +49,8 @@ and `inputs.muelle.nixosModules.default` to your NixOS modules:
     enable = true;
     domain = "muelle.example.com";     # hooks, status, listing; previews at *.muelle.example.com
     acmeHost = "example.com";          # cert covering muelle.example.com and *.muelle.example.com
-    previewVhost = { };                # gate next, previews and the listing, e.g. { enableAuth = true; }
-    sites.mysite = {
+    gateVhost = { };                   # gate next, previews and the listing, e.g. { enableAuth = true; }
+    static.sites.mysite = {
       repo = "octocat/mysite";
       secretFile = config.age.secrets."muelle-mysite".path;   # openssl rand -hex 32
       domain = "mysite.example.org";   # muelle declares the prod vhost

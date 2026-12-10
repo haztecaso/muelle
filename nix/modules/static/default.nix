@@ -1,4 +1,6 @@
-# Static sites: per-site serving options and the vhosts built from them.
+# Static sites (`services.muelle.static.sites`): deployed from CI, served from
+# `<baseDir>/<site>/<slot>/current`. Per-site options are the CI options of
+# core/ci.nix plus the serving options below; the vhosts are in vhosts.nix.
 {
   config,
   lib,
@@ -7,10 +9,13 @@
 let
   inherit (lib) mkOption mkIf types;
   cfg = config.services.muelle;
+  sites = cfg.static.sites;
 
   siteModule =
     { name, config, ... }:
     {
+      imports = [ (import ../core/ci.nix { inherit lib cfg; }) ];
+
       options = {
         domain = mkOption {
           type = types.nullOr types.str;
@@ -48,7 +53,8 @@ let
           type = types.bool;
           default = false;
           description = ''
-            Serve next/previews on `previewApex` without `previewVhost` (no gate) and
+            Serve next/previews on `previewApex` without the gate (`gateVhost`,
+            `previewVhost`) and
             report their URLs there. Their content then shares a site with prod: see
             [Gating previews](../guides/previews.md). `<slot>-<site>.<domain>` stays as it is.
           '';
@@ -65,13 +71,11 @@ let
             merged header by header over `services.muelle.headers`; `null` drops one.
           '';
         };
+        # removed in 4.0.0: declared only to fail with a pointer to `headers`
         securityHeaders = mkOption {
-          type = types.nullOr types.lines;
+          type = types.unspecified;
           default = null;
-          description = ''
-            Deprecated, use `headers`. When set, these nginx `add_header`
-            directives replace this site's headers, as before 3.2.0.
-          '';
+          visible = false;
         };
         immutablePaths = mkOption {
           type = types.listOf (types.strMatching "/.*");
@@ -92,7 +96,7 @@ let
           example = lib.literalExpression "{ basicAuthFile = \"/run/secrets/htpasswd\"; }";
           description = ''
             A `services.nginx.virtualHosts.<name>` module merged into this
-            site's next/preview vhost, after `services.muelle.previewVhost`.
+            site's next/preview vhost, after `services.muelle.gateVhost`.
           '';
         };
         publicPreviewVhost = mkOption {
@@ -102,7 +106,7 @@ let
           description = ''
             A `services.nginx.virtualHosts.<name>` module merged into this
             site's public next/preview vhost on `previewApex` (only with
-            `publicPreviews`). Neither `previewVhost` is merged there, so
+            `publicPreviews`). Neither `gateVhost` nor `previewVhost` is merged there, so
             this is the place for the site's own settings, such as error pages.
           '';
         };
@@ -130,39 +134,47 @@ in
       example = "withHost";
       description = "nginx `log_format` name for prod vhost access logs (must be defined elsewhere). Null uses nginx's default.";
     };
-    # merged with the declaration in core/: adds the serving options to each site
-    sites = mkOption {
+    static.sites = mkOption {
       type = types.attrsOf (types.submodule siteModule);
+      default = { };
+      description = "Static sites, deployed from CI.";
     };
   };
 
   config = mkIf cfg.enable {
-    warnings = lib.concatLists (
-      lib.mapAttrsToList (
-        name: s:
-        lib.optional (s.securityHeaders != null) ''
-          services.muelle.sites.${name}.securityHeaders is deprecated: set
-          services.muelle.sites.${name}.headers (name = value; null drops one) instead.
-        ''
-      ) cfg.sites
-    );
+    services.muelle.registryEntries = lib.mapAttrsToList (name: s: {
+      inherit name;
+      kind = "static";
+      inherit (s) domain prodUrl;
+      capabilities = [ "deploy" ];
+      ci = {
+        inherit (s)
+          repo
+          secretFile
+          envs
+          prodBranches
+          publicApex
+          previewTtlDays
+          ;
+      };
+    }) sites;
+
+    # domains are checked across kinds by the registry
     assertions = [
       {
         assertion = lib.allUnique (
-          lib.filter (d: d != null) (lib.mapAttrsToList (_: s: s.domain) cfg.sites)
+          lib.filter (d: d != null) (lib.mapAttrsToList (_: s: s.previewApex) sites)
         );
-        message = "services.muelle.sites: two sites share the same domain";
-      }
-      {
-        assertion = lib.allUnique (
-          lib.filter (d: d != null) (lib.mapAttrsToList (_: s: s.previewApex) cfg.sites)
-        );
-        message = "services.muelle.sites: two sites share the same previewApex";
+        message = "services.muelle.static.sites: two sites share the same previewApex";
       }
     ]
     ++ lib.mapAttrsToList (name: s: {
       assertion = s.publicPreviews -> s.previewApex != null;
-      message = "services.muelle.sites.${name}: publicPreviews needs previewApex";
-    }) cfg.sites;
+      message = "services.muelle.static.sites.${name}: publicPreviews needs previewApex";
+    }) sites
+    ++ lib.mapAttrsToList (name: s: {
+      assertion = s.securityHeaders == null;
+      message = "services.muelle.static.sites.${name}.securityHeaders was removed in muelle 4.0.0: set services.muelle.static.sites.${name}.headers (name = value; null drops one) instead";
+    }) sites;
   };
 }
