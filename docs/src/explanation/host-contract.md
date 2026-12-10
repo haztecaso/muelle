@@ -13,8 +13,10 @@ through options. Every change that adds an assumption updates this page.
   leaves the rest of nginx alone. A log format named in `accessLogFormat`
   must be defined elsewhere.
 - systemd runs the units muelle declares (`webhook.service`,
-  `muelle-prune.timer`) and creates its directories through tmpfiles. The
-  webhook daemon listens on `127.0.0.1:<port>`, which must be free.
+  `muelle-prune.timer`, `muelle-inventory.timer`, and per site with a
+  helper `muelle-site-<name>.socket`) and creates its directories through
+  tmpfiles. The webhook daemon listens on `127.0.0.1:<port>`, which must be
+  free; helper sockets live in `/run/muelle/site/`.
 - The clock is synchronised: payload timestamps may differ from it by at
   most `maxSkew` seconds.
 
@@ -36,6 +38,11 @@ With any `wordpress.sites`:
   site's `root` and is managed by the operator. muelle does not create
   `root` nor install WordPress.
 - System users and groups named after each site's `appName` are free.
+- wp-cli (`pkgs.wp-cli`) is installed on the host and on the site
+  helper's PATH. The helper runs it as the site's user, with the root
+  read-only and outbound network allowed (update checks reach
+  api.wordpress.org). `root` must not be under `/home`: the helper runs
+  with `ProtectHome`.
 
 ## Certificates and DNS
 

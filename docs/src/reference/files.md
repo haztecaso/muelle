@@ -56,3 +56,28 @@ Where they live is described in
   repo, prod`.
 
 `repo` is the site's GitHub repository and `prod` its prod URL.
+
+## Inventory
+
+`<stateDir>/inventory/<site>.json`, not served, written by `muelle
+inventory`. Every inventory has `site`, `kind` and `generated_at`; if it
+could not be collected, `error` and nothing else.
+
+Static sites:
+
+| field | content |
+|---|---|
+| `disk_bytes` | size of `<baseDir>/<site>` |
+| `slots` | prod, next, then previews newest first: `slot`, `branch`, `sha`, `deployed_at`, `current` (release), `releases` (kept), `disk_bytes`, `files` (of the current release), and for previews `expires_at` (null without a TTL) |
+| `previews` | number of preview slots |
+| `last_job` | newest job of the site: `id`, `action`, `state`, `updated` (null if none) |
+
+WordPress sites (each part may be `{"error": "..."}` instead):
+
+| field | content |
+|---|---|
+| `core` | `version`, `updates` (from `wp core check-update`) |
+| `plugins`, `themes` | `items`: `name`, `status`, `version`, `update`, `update_version` |
+| `db` | `bytes` of the database |
+| `disk` | `bytes` and `files` under `root` |
+| `checksums` | `ok` and `output` of `wp core verify-checksums` |
