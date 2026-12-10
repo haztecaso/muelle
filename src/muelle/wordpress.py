@@ -9,6 +9,7 @@ helper (muelle.helper), which runs the actions below as `app_name`.
 import json
 import shutil
 import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -49,11 +50,17 @@ def _run(site: WordPressSite, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def wp(site: WordPressSite, *args: str) -> str:
-    """stdout of `wp ARGS` in the site's root; WpError with its message if it fails."""
+    """The answer of `wp ARGS`: the last line of its stdout. Every command used
+    here answers in one line (a value or JSON), and PHP prints its notices (such
+    as deprecations raised by wp-cli's phar) on stdout before it: those go to
+    stderr, the helper's journal. WpError with the message if it fails."""
     r = _run(site, *args)
     if r.returncode != 0:
         raise WpError((r.stderr or r.stdout).strip()[-500:] or f"wp exited with {r.returncode}")
-    return r.stdout
+    lines = [line for line in r.stdout.splitlines() if line.strip()]
+    if len(lines) > 1:
+        print("\n".join(lines[:-1]), file=sys.stderr)
+    return lines[-1] if lines else ""
 
 
 def _parse_list(out: str) -> list[Any]:

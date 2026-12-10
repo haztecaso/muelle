@@ -10,6 +10,10 @@ from muelle.sites import ActionError
 FAKE_WP = """#!/bin/sh
 # records the call, answers like wp-cli
 echo "$@" >> "$WP_LOG"
+# PHP notices land on stdout, before the command's output
+if [ -n "$WP_NOISE" ]; then
+  printf '\nDeprecated: Case statements followed by a semicolon in phar:///wp-cli.phar on line 369\n'
+fi
 shift 4  # global flags: --path=... --no-color --skip-plugins --skip-themes (checked by the test)
 case "$*" in
   "core version") echo 6.9.1 ;;
@@ -79,3 +83,16 @@ def test_missing_wp_cli(config: Config, monkeypatch: pytest.MonkeyPatch) -> None
 
 def test_actions_whitelist() -> None:
     assert set(wordpress.ACTIONS) == {"inventory"}
+
+
+def test_php_notices_on_stdout_go_to_stderr(
+    config: Config, wp: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("WP_NOISE", "1")
+    site = config.sites["blog"]
+    assert isinstance(site, wordpress.WordPressSite)
+    inv = wordpress.inventory(site, {})
+    assert inv["core"]["version"] == "6.9.1"
+    assert inv["db"] == {"bytes": 5865472}
+    assert inv["plugins"]["items"][0]["name"] == "akismet"
+    assert "Deprecated: Case statements" in capsys.readouterr().err
