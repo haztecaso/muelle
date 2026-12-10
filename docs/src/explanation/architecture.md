@@ -50,6 +50,15 @@ payload only picks among them.
   `index.html` and `index.json`, regenerated on every hook request and daily.
 - Admin CLI ([`muelle.cli`](../reference/python/cli.md)): the same
   operations from the host, without CI.
+- Backups ([`muelle.backup`](../reference/python/backup.md)): one unit with
+  its own user walks the sites with the `backup` capability in series. For
+  each it asks the site helper (as the site's user) for maintenance mode and
+  a database dump, archives the site's files and the dump to every
+  destination through the `BackupStore` boundary
+  ([`muelle.store`](../reference/python/store.md)), prunes the destinations
+  muelle owns and caches what each holds
+  ([`muelle.backup_inventory`](../reference/python/backup_inventory.md)).
+  See [Backups](../guides/backups.md).
 
 All of it is one Python package without runtime dependencies. The client
 imports only [`muelle.protocol`](../reference/python/protocol.md) and the

@@ -114,8 +114,19 @@
         wordpress.sites.blog = {
           domain = "wp.test";
           caching.enable = true;
+          backup.maintenanceMode = "full";
         };
+        # a local repository: no secrets, no SSH
+        backups.destinations.local.repo = "/var/lib/borg-test";
+        backups.retention.daily = 2;
       };
+      systemd.tmpfiles.settings."borg-test"."/var/lib/borg-test".d = {
+        user = "muelle-backup";
+        group = "muelle-backup";
+        mode = "0700";
+      };
+      # a local-path destination must be writable by the unit (see the backups guide)
+      systemd.services.muelle-backup.serviceConfig.ReadWritePaths = [ "/var/lib/borg-test" ];
     };
 
   testScript = ''
@@ -342,6 +353,44 @@
         machine.fail(f"echo '{{\"action\": \"inventory\"}}' | runuser -u nobody -- socat - {sock}")
         resp = json.loads(machine.succeed(f"echo '{{\"action\": \"rm\"}}' | runuser -u muelle -- socat - {sock}"))
         assert resp == {"ok": False, "error": "unknown action 'rm'"}, resp
+
+    with subtest("site backup"):
+        borg = "runuser -u muelle-backup -- env BORG_BASE_DIR=/var/lib/muelle-backup borg"
+        repo = "/var/lib/borg-test"
+        root = "/var/www/wordpress/wp.test"
+        machine.succeed(f"{borg} init --encryption=none {repo}")
+        # a cache that must be left out (the directory stays) and a file that must be kept
+        machine.succeed(f"install -d -o wpwp -g wpwp {root}/wp-content/cache {root}/wp-content/uploads")
+        machine.succeed(f"echo x > {root}/wp-content/cache/junk && echo y > {root}/wp-content/uploads/keep.txt")
+        machine.succeed("systemctl start muelle-backup.service")
+        out = json.loads(machine.succeed("muelle backups blog"))
+        inv = out["sites"]["blog"]
+        assert inv["stale"] is False and inv["destinations"]["local"]["archives"] == 1, inv
+        assert inv["last_run"]["ok"] is True, inv
+        print(inv)  # real shape of borg's stats, for the record
+        name = machine.succeed(f"{borg} list --short {repo}").split()[0]
+        assert re.fullmatch(r"wordpress_blog_\d{8}T\d{6}Z", name), name
+        listing = machine.succeed(f"{borg} list {repo}::{name}")
+        assert "wp-content/uploads/keep.txt" in listing and "db.sql" in listing, listing
+        assert "wp-content/cache/junk" not in listing, listing
+        assert re.search(r"wp-content/cache$", listing, re.M), "the directory itself is archived: " + listing
+        # dump spool cleaned, maintenance mode left off
+        machine.fail("test -e /var/lib/muelle/backup-spool/blog/db.sql")
+        machine.succeed(f"runuser -u wpwp -- wp --path={root} maintenance-mode status | grep -i 'not active'")
+        # one site by hand: the instance runs the same code; two archives now
+        machine.succeed("systemctl start muelle-backup@blog.service")
+        machine.succeed("muelle backups blog | jq -e '.sites.blog.destinations.local.archives == 2'")
+        # inventory unit refreshes the repository sizes
+        machine.succeed("systemctl start muelle-backups-inventory.service")
+        machine.succeed("muelle backups | jq -e '.destinations.destinations.local.total_size > 0'")
+        # a site already in maintenance mode is backed up and left in it
+        machine.succeed(f"runuser -u wpwp -- wp --path={root} maintenance-mode activate")
+        machine.succeed("systemctl start muelle-backup@blog.service")
+        machine.succeed("jq -e '.maintenance_was_active == true and .ok == true' /var/lib/muelle/backups/blog.run.json")
+        machine.succeed(f"runuser -u wpwp -- wp --path={root} maintenance-mode status | grep -iv 'not active'")
+        machine.succeed(f"runuser -u wpwp -- wp --path={root} maintenance-mode deactivate")
+        # only the muelle group reaches the helper; the backup user has no shell access to secrets it was not given
+        machine.fail("runuser -u nobody -- muelle backups")
 
     with subtest("bad signature is rejected"):
         _, r = post("demo", {"action": "deploy", "env": "prod"}, "wrong", expect_code=500)

@@ -58,6 +58,8 @@ Under `stateDir` (`/var/lib/muelle`):
 | `index/` | yes, `/` | the listing (`index.html`, `index.json`) |
 | `jobs/<id>.json` | no | site, action, env, branch of a job |
 | `log/<id>.log` | no | a job's log |
+| `backups/` | no | backup runs and inventory ([Backups](backups.md)) |
+| `backup-spool/<site>/` | no | a site's database dump while it is backed up |
 | `spool/` | no | payloads waiting for the worker (mode 0700, holds tokens) |
 | `locks/` | no | per-site and listing locks shared by worker and CLI |
 | `inventory/<site>.json` | no | cached inventory of a site (mode 0750 dir) |

@@ -34,7 +34,8 @@ wp-admin or with wp-cli, which muelle installs.
   through the unix socket as the system user, so `wp-config.php` needs no
   password: `DB_NAME` and `DB_USER` are `appName`, `DB_PASSWORD` is empty
   and `DB_HOST` is `localhost:/run/mysqld/mysqld.sock`.
-- The database in `services.mysqlBackup.databases`.
+- The database in `services.mysqlBackup.databases` (deprecated:
+  `registerMysqlBackup`; muelle's own [backups](backups.md) replace it).
 - The nginx vhost at `domain`: PHP through the pool, `try_files` for
   permalinks, gzip and brotli, denied access to `wp-config.php`,
   `readme.html`, `license.txt`, PHP files under `uploads/` and backup files,
@@ -69,6 +70,11 @@ sudo -u wpblog wp config create --dbname=wpblog --dbuser=wpblog \
 ```
 
 then open `https://blog.example.org/` to finish the setup.
+
+## Backups
+
+With `services.muelle.backups.destinations` set, muelle backs each site up
+(files and database in one archive). See [Backups](backups.md).
 
 ## Inventory
 
