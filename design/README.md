@@ -93,6 +93,7 @@ All text pairs on the ground, the box and the header strip pass WCAG AA (4.5:1) 
 | Job page with log (failed, running, ok) | `05-job-log/index.html` |
 | Restore (confirmation) and metrics | `06-restore-metrics/` |
 | Empty, error and waiting states | `08-screens/states.html` |
+| Site tabs: releases, promote, roll back, jobs, updates, config (static and WordPress) | `09-site-tabs/*.html` |
 | All of them at 390 px | `07-mobile/index.html` |
 
 Checks (#61) and alerts (#65) are proposals: the pages show where their results would live, nothing more.
@@ -116,4 +117,5 @@ Checks (#61) and alerts (#65) are proposals: the pages show where their results 
 - Checks and alerts content (see above); notification settings.
 - Partial restores (database only, files only): open in #60.
 - Whether the facts column of a static site shows more than the prototype does.
+- Promote, roll back (#13) and applying updates (#64) are shown as proposals.
 - Print styles, keyboard shortcuts, accessibility testing with real assistive technology.

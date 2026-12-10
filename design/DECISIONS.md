@@ -118,3 +118,18 @@ theme's muted text, status colours and strip were adjusted so every pair passes 
   `data.md` lists three open alerts, not four (the sample data there still shows the older list).
 - **Footer** carries the theme toggle, docs, version and host.
 - The design system summary is `README.md`; it is the input for #56.
+
+## Round 9: the rest of the site tabs
+
+- **Static site:** Overview, Releases, Jobs, Config. Releases = slots table (prod bold, next plain, previews by
+  branch in muted mono; promote link on next) + kept releases of prod with roll back links. Promote and roll back use
+  the same confirmation page as restore (type the site name, button restates the target, list of steps). Both are
+  proposals (#13).
+- **WordPress site:** Overview, Backups, Updates, Jobs, Metrics, Config. Updates = core box, summary box, plugin and
+  theme tables with "update to" in bold underline. Applying updates from muelle is a proposal (#64); the page
+  says so and points to wp-admin / wp-cli.
+- **Config tab (both kinds):** read-only. The options come from the NixOS configuration, grouped (Address, Deploys,
+  Serving, Runtime), with the option name in muted mono. Secrets: only "configured", never path or value. No
+  editing in the UI: the source of truth stays in Nix.
+- **Jobs tab:** the global jobs table filtered to the site.
+- Mobile: stacked table cells keep times, sizes and ids unbroken (`nowrap`).

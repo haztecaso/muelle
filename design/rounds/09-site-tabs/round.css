@@ -1,0 +1,24 @@
+/* Round 8: remaining screens and states; uses the kit only. */
+.wide { width: 100%; }
+.nw { white-space: nowrap; }
+.sec { font-size: 1em; margin: 1.1rem 0 .45rem; border-bottom: 1px solid var(--rule); }
+.sec.first { margin-top: .6rem; }
+.st-warn { color: var(--warn); }
+.g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; align-items: start; }
+.stack1 { display: grid; gap: .7rem; }
+.g2 > .ex, .stack1 > .ex { margin: 0 !important; }
+.ex .empty { padding: .2rem 0; }
+.confirm input[type=text] { max-width: 24rem; }
+.stats .stat { text-decoration: none; }
+@media (max-width: 760px) {
+  .g2 { grid-template-columns: minmax(0, 1fr); }
+  .stats { grid-template-columns: repeat(2, 1fr) !important; }
+  .tbl.stack, .tbl.stack tbody, .tbl.stack tr { display: block; }
+  .tbl.stack thead { display: none; }
+  .tbl.stack tr { padding: .35rem .55rem; border-bottom: 1px solid var(--rule); }
+  .tbl.stack tr:last-child { border-bottom: 0; }
+  .tbl.stack td { display: inline; padding: 0 .5rem 0 0; border: 0; white-space: normal; text-align: left; }
+}
+@media (max-width: 760px) { .filters input[type=search] { width: 100%; max-width: 100%; box-sizing: border-box; } }
+@media (max-width: 760px) { .tbl.stack td.nw, .tbl.stack td.num, .tbl.stack td.d { white-space: nowrap !important; } }
+@media (max-width: 760px) { .tbl.stack tr { display: flex; flex-wrap: wrap; gap: .1rem .6rem; } .tbl.stack td { padding: 0 !important; } }
