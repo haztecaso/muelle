@@ -3,7 +3,6 @@
 {
   config,
   lib,
-  pkgs,
   ...
 }:
 let
@@ -37,7 +36,8 @@ in
             "opcache.revalidate_freq" = 2;
             "opcache.fast_shutdown" = 1;
           };
-          phpEnv."PATH" = lib.makeBinPath [ pkgs.php ];
+          # the pool's own PHP, for WordPress code that runs `php`
+          phpEnv."PATH" = lib.makeBinPath [ config.services.phpfpm.pools.${s.appName}.phpPackage ];
         };
       }) cfg.wordpress.sites
     );

@@ -471,6 +471,7 @@ let
           pool = {
             inherit (pool) user;
             owner = pool.settings."listen.owner";
+            path = pool.phpEnv.PATH == "${pool.phpPackage}/bin";
             upload = pool.phpOptions.upload_max_filesize;
           };
           users = {
@@ -487,6 +488,7 @@ let
           pool = {
             user = "wpstore";
             owner = "nginx";
+            path = true;
             upload = "400M";
           };
           users = {
