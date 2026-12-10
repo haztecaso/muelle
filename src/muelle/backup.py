@@ -154,6 +154,9 @@ def make_stores(config: Config, credentials: Path) -> dict[str, BackupStore]:
     stores: dict[str, BackupStore] = {}
     for name, dest in config.backups.destinations.items():
         env: dict[str, str] = {}
+        if not dest.passphrase:
+            # declared unencrypted: borg would otherwise ask before using it
+            env["BORG_UNKNOWN_UNENCRYPTED_REPO_ACCESS_IS_OK"] = "yes"
         if dest.passphrase:
             env["BORG_PASSCOMMAND"] = f"cat {shlex.quote(str(credentials / f'pass-{name}'))}"
         if dest.ssh_key:

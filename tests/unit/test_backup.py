@@ -10,7 +10,7 @@ from helpers import make_config
 
 from muelle import backup
 from muelle.helper import HelperError
-from muelle.store import BorgError
+from muelle.store import BorgError, BorgStore
 from muelle.wordpress import WordPressSite
 
 
@@ -136,3 +136,10 @@ def test_the_run_is_recorded(tmp_path):
     run_with(cfg, [])
     saved = json.loads((tmp_path / "state" / "backups" / "shop.run.json").read_text())
     assert saved["ok"] is True and saved["site"] == "shop" and "started" in saved and "finished" in saved
+
+
+def test_make_stores_environment(tmp_path):
+    cfg = make_config(tmp_path, dests=("nas",))
+    (store,) = backup.make_stores(cfg, tmp_path / "cred").values()
+    assert isinstance(store, BorgStore)
+    assert store.env == {"BORG_UNKNOWN_UNENCRYPTED_REPO_ACCESS_IS_OK": "yes"}

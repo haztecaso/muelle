@@ -363,7 +363,7 @@
         # a cache that must be left out (the directory stays) and a file that must be kept
         machine.succeed(f"install -d -o wpwp -g wpwp {root}/wp-content/cache {root}/wp-content/uploads")
         machine.succeed(f"echo x > {root}/wp-content/cache/junk && echo y > {root}/wp-content/uploads/keep.txt")
-        machine.succeed("systemctl start muelle-backup.service")
+        machine.succeed("systemctl start muelle-backup.service || { cat /var/lib/muelle/backups/blog.run.json; false; }")
         out = json.loads(machine.succeed("muelle backups blog"))
         inv = out["sites"]["blog"]
         assert inv["stale"] is False and inv["destinations"]["local"]["archives"] == 1, inv
