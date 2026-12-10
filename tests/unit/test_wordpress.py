@@ -1,0 +1,81 @@
+import os
+from pathlib import Path
+
+import pytest
+
+from muelle import wordpress
+from muelle.config import Config
+from muelle.sites import ActionError
+
+FAKE_WP = """#!/bin/sh
+# records the call, answers like wp-cli
+echo "$@" >> "$WP_LOG"
+shift 4  # global flags: --path=... --no-color --skip-plugins --skip-themes (checked by the test)
+case "$*" in
+  "core version") echo 6.9.1 ;;
+  "core check-update --format=json") echo '[{"version":"6.9.2","update_type":"minor","package_url":"u"}]' ;;
+  "plugin list --format=json --fields=name,status,version,update,update_version")
+    echo '[{"name":"akismet","status":"active","version":"5.3","update":"none","update_version":""}]' ;;
+  "theme list --format=json --fields=name,status,version,update,update_version")
+    echo "Error: themes broken" >&2; exit 1 ;;
+  "db size --size_format=b") echo 5865472 ;;
+  "core verify-checksums") echo "Success: WordPress installation verifies against checksums." ;;
+  *) echo "unexpected: $*" >&2; exit 2 ;;
+esac
+"""
+
+
+@pytest.fixture
+def wp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    exe = bin_dir / "wp"
+    exe.write_text(FAKE_WP)
+    exe.chmod(0o755)
+    log = tmp_path / "wp.log"
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("WP_LOG", str(log))
+    return log
+
+
+def test_inventory(config: Config, wp: Path) -> None:
+    site = config.sites["blog"]
+    assert isinstance(site, wordpress.WordPressSite)
+    site.root.mkdir()
+    (site.root / "index.php").write_text("<?php")
+    inv = wordpress.inventory(site, {})
+    assert inv["core"] == {
+        "version": "6.9.1",
+        "updates": [{"version": "6.9.2", "update_type": "minor", "package_url": "u"}],
+    }
+    assert inv["plugins"]["items"][0]["name"] == "akismet"
+    assert inv["themes"] == {"error": "Error: themes broken"}
+    assert inv["db"] == {"bytes": 5865472}
+    assert inv["disk"] == {"bytes": 5, "files": 1}
+    assert inv["checksums"] == {"ok": True, "output": "Success: WordPress installation verifies against checksums."}
+    first = wp.read_text().splitlines()[0].split()
+    assert first[:4] == [f"--path={site.root}", "--no-color", "--skip-plugins", "--skip-themes"]
+
+
+def test_non_json_output_is_an_empty_list() -> None:
+    # wp-cli prints a success line instead of JSON when there is nothing to update
+    assert wordpress._parse_list("Success: WordPress is at the latest version.") == []
+    assert wordpress._parse_list('[{"a": 1}]') == [{"a": 1}]
+
+
+def test_inventory_takes_no_params(config: Config) -> None:
+    site = config.sites["blog"]
+    assert isinstance(site, wordpress.WordPressSite)
+    with pytest.raises(ActionError, match="inventory takes no params"):
+        wordpress.inventory(site, {"x": 1})
+
+
+def test_missing_wp_cli(config: Config, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PATH", "/nonexistent")
+    site = config.sites["blog"]
+    assert isinstance(site, wordpress.WordPressSite)
+    assert wordpress.inventory(site, {})["core"] == {"error": "wp-cli not found on PATH"}
+
+
+def test_actions_whitelist() -> None:
+    assert set(wordpress.ACTIONS) == {"inventory"}
