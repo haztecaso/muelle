@@ -20,7 +20,7 @@ from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager, redirect_stdout
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import IO
+from typing import IO, Any
 
 from . import backup_inventory, index, inventory, protocol, worker
 from . import prune as prune_mod
@@ -197,10 +197,18 @@ def show_backups(config: Config, site: str | None, out: IO[str]) -> int:
         repos = None
     json.dump({"sites": sites, "destinations": repos}, out, indent=2)
     out.write("\n")
-    problems = [n for n, inv in sites.items() if inv is None or inv.get("stale")]
-    if problems:
-        print(f"muelle: no recent backup for {', '.join(problems)}", file=sys.stderr)
-    return 1 if problems else 0
+    stale = [n for n, inv in sites.items() if inv is None or inv.get("stale")]
+    failed = [n for n, inv in sites.items() if n not in stale and _last_run_failed(inv)]
+    if stale:
+        print(f"muelle: no recent backup for {', '.join(stale)}", file=sys.stderr)
+    if failed:
+        print(f"muelle: the last backup run failed for {', '.join(failed)}", file=sys.stderr)
+    return 1 if stale or failed else 0
+
+
+def _last_run_failed(inventory: dict[str, Any] | None) -> bool:
+    run = (inventory or {}).get("last_run")
+    return isinstance(run, dict) and run.get("ok") is False
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -230,7 +238,9 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("site", nargs="?")
     s.add_argument("--refresh", action="store_true", help="collect now instead of reading the cache")
     s.add_argument("-q", "--quiet", action="store_true", help="print nothing (used by muelle-inventory.timer)")
-    s = sub.add_parser("backups", help="backups of each site per destination, as JSON (exit 1 if stale)")
+    s = sub.add_parser(
+        "backups", help="backups of each site per destination, as JSON (exit 1 if stale or the last run failed)"
+    )
     s.add_argument("site", nargs="?")
     return p
 

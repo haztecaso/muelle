@@ -102,9 +102,10 @@ muelle backups blog
 
 reads what the backup units cached: per destination, the number of
 archives, the last one, its age and size, and the last run. It exits with 1
-when a site has no backup or the last one is older than `staleAfterHours`
+when a site has no backup, the last one is older than `staleAfterHours`
 (36 by default, about 1.5 times a daily schedule: raise it if you back up
-less often). The cache is refreshed after every backup and daily by
+less often) or the last run failed (a failed run shows in `last_run` until the
+next one succeeds), so a plain check of the exit code is enough to alert. The cache is refreshed after every backup and daily by
 `muelle-backups-inventory.timer`; `muelle` itself never holds the
 repository secrets.
 

@@ -21,6 +21,16 @@ jobs:
         with:
           # the previous release tag, to tell whether the action changed
           fetch-depth: 0
+      - name: Check the package version
+        shell: bash
+        # the package, its store path and every closure diff take it from pyproject.toml
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::pyproject.toml has version $version, the tag is $GITHUB_REF_NAME: bump it in a commit before tagging"
+            exit 1
+          fi
       - name: Move major tag
         shell: bash
         run: |

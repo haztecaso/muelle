@@ -48,8 +48,9 @@ only holds what the code does not tell you.
   when the action is unchanged.
 - Before tagging `vX.Y.Z`, bump `version` in `pyproject.toml` in a commit of
   the release PR (or a PR of its own, merged before the tag). The package, its
-  store path and every diff of a host's closure take their version from there,
-  and nothing checks it against the tag: it stayed at 3.2.0 through v4.2.1.
+  store path and every diff of a host's closure take their version from there.
+  `release.yml` fails when it differs from the tag (it stayed at 3.2.0 through
+  v4.2.1, before that check).
 
 ## Roadmap and issues
 

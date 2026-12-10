@@ -178,5 +178,18 @@ def test_backups_exits_1_when_stale_or_missing(tmp_path: Path) -> None:
     assert run(cfg, "backups", "shop")[0] == 1
 
 
+def test_backups_exits_1_when_the_last_run_failed_even_if_not_stale(tmp_path: Path) -> None:
+    cfg = make_config(tmp_path, dests=("nas",))
+    (tmp_path / "state" / "backups").mkdir(parents=True)
+    cache = tmp_path / "state" / "backups" / "shop.json"
+    cache.write_text(json.dumps({"stale": False, "last_run": {"ok": True}}))
+    assert run(cfg, "backups", "shop")[0] == 0
+    cache.write_text(json.dumps({"stale": False, "last_run": None}))
+    assert run(cfg, "backups", "shop")[0] == 0  # no run recorded: nothing failed
+    cache.write_text(json.dumps({"stale": False, "last_run": {"ok": False, "error": "boom"}}))
+    code, out = run(cfg, "backups", "shop")
+    assert code == 1 and json.loads(out)["sites"]["shop"]["last_run"]["error"] == "boom"
+
+
 def test_backups_refuses_a_site_without_backup(tmp_path: Path) -> None:
     assert run(make_config(tmp_path), "backups", "nope")[0] == 1
