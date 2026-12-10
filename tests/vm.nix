@@ -42,6 +42,7 @@
         zip
         curl
         socat
+        borgbackup
       ];
 
       services.nginx = {
