@@ -19,7 +19,8 @@ site.
 - `core/`: the site registry (`registry.nix`), the CI options of sites
   deployed from CI (`ci.nix`), the config JSON and admin CLI
   (`settings.nix`), the systemd units (`units.nix`) and the site helper
-  units (`helper.nix`). Core reads sites
+  units (`helper.nix`), the backup options and units (`backups.nix`). Core
+  reads sites
   only through the registry, never from a kind's options.
 - `nginx/`: the `domain` vhost and what every vhost shares (headers, gate).
 - `static/`: `services.muelle.static.sites`, with the prod, preview and apex

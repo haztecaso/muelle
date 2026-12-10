@@ -3,6 +3,22 @@
 Changes to the host configuration needed when updating the flake input.
 Releases not listed need none.
 
+## v4.x: backups and `registerMysqlBackup`
+
+muelle backs up its WordPress sites itself: see [Backups](backups.md). The
+new options (`services.muelle.backups`, `services.muelle.wordpress.backup`,
+`wordpress.sites.<name>.backup`) change nothing until
+`services.muelle.backups.destinations` is set.
+
+- `services.muelle.wordpress.registerMysqlBackup` (default `true`, adds each
+  database to `services.mysqlBackup.databases`) is **deprecated** and will
+  be removed in muelle 5 with `mkRemovedOptionModule`. It warns only when it
+  has an effect: `services.mysqlBackup.enable` is true. Set it to `false`
+  once your own backups no longer need those dumps (and drop them from
+  `services.mysqlBackup.databases` if you listed them yourself).
+- The config JSON gains `backups` and, per WordPress site, `backup`
+  (`null` when off). The payload and the action are unchanged.
+
 ## v3.x to v4.0.0
 
 Sites are now declared per kind, each kind under its own namespace

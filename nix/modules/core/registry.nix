@@ -37,6 +37,7 @@ let
           types.enum [
             "deploy"
             "inventory"
+            "backup"
           ]
         );
         default = [ ];
@@ -45,6 +46,8 @@ let
           through `/hooks/<name>` (needs `ci` and `prodUrl`). `inventory`:
           `muelle inventory` reports what is deployed or installed in the
           site, read directly or, for sites with a `helper`, through it.
+          `backup`: the site is backed up by `muelle-backup` (see
+          `services.muelle.backups`).
         '';
       };
       helper = mkOption {
@@ -64,6 +67,11 @@ let
                 type = types.attrsOf types.str;
                 default = { };
                 description = "Extra environment of the helper.";
+              };
+              writePaths = mkOption {
+                type = types.listOf types.str;
+                default = [ ];
+                description = "Paths the helper may write (`ReadWritePaths`); everything else stays read-only.";
               };
             };
           }

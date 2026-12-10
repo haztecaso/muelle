@@ -15,7 +15,28 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .sites import ActionError, Site, usage
+from . import dump
+from .sites import ActionError, ConfigError, Site, build, usage
+
+MAINTENANCE_MODES = ("off", "dump", "full")
+
+
+@dataclass(frozen=True, kw_only=True)
+class WordPressBackup:
+    """The `backup` capability of a WordPress site: maintenance mode, what is left out, where its dump goes.
+
+    `excludes` are paths relative to `root` whose contents are not archived (the directories are).
+    """
+
+    maintenance_mode: str
+    excludes: tuple[str, ...]
+    spool: Path
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any], what: str) -> WordPressBackup:
+        if data.get("maintenance_mode") not in MAINTENANCE_MODES:
+            raise ConfigError(f"{what}: maintenance_mode must be one of {MAINTENANCE_MODES}")
+        return build(cls, data, what, excludes=tuple(data.get("excludes", ())), spool=Path(data["spool"]))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -24,10 +45,16 @@ class WordPressSite(Site):
 
     root: Path
     app_name: str
+    backup: WordPressBackup | None = None
 
     @classmethod
     def typed(cls, data: dict[str, Any]) -> dict[str, Any]:
-        return {"root": Path(data["root"])} if "root" in data else {}
+        typed: dict[str, Any] = {"root": Path(data["root"])} if "root" in data else {}
+        if data.get("backup"):
+            typed["backup"] = WordPressBackup.from_json(data["backup"], "backup")
+        elif "backup" in data:
+            typed["backup"] = None
+        return typed
 
 
 # a single wp-cli call; the helper's RuntimeMaxSec bounds the whole request
@@ -101,5 +128,46 @@ def inventory(site: WordPressSite, params: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def maintenance(site: WordPressSite, params: dict[str, Any]) -> dict[str, Any]:
+    """Maintenance mode: `{"state": "status"}` reports it, `"on"` and `"off"` switch it."""
+    state = params.get("state")
+    if set(params) != {"state"} or state not in ("status", "on", "off"):
+        raise ActionError("maintenance takes state: status, on or off")
+    if state == "status":
+        return {"active": "not active" not in wp(site, "maintenance-mode", "status")}
+    wp(site, "maintenance-mode", "activate" if state == "on" else "deactivate")
+    return {"state": state}
+
+
+def _spool(site: WordPressSite) -> Path:
+    if site.backup is None:
+        raise ActionError("backups are not enabled for this site")
+    return site.backup.spool
+
+
+def dump_action(site: WordPressSite, params: dict[str, Any]) -> dict[str, Any]:
+    """Dumps the site's database into its spool, for the backup unit to archive."""
+    if params:
+        raise ActionError("dump takes no params")
+    dest = _spool(site) / "db.sql"
+    try:
+        return {"path": str(dest), "bytes": dump.mysql_dump(site.app_name, dest)}
+    except dump.DumpError as e:
+        raise ActionError(f"database dump failed: {e}") from e
+
+
+def cleanup(site: WordPressSite, params: dict[str, Any]) -> dict[str, Any]:
+    """Removes the dump from the spool once it is archived."""
+    if params:
+        raise ActionError("cleanup takes no params")
+    (_spool(site) / "db.sql").unlink(missing_ok=True)
+    return {}
+
+
 # helper actions of WordPress sites, run as the site's user (muelle.helper)
-ACTIONS: dict[str, Callable[[WordPressSite, dict[str, Any]], dict[str, Any]]] = {"inventory": inventory}
+ACTIONS: dict[str, Callable[[WordPressSite, dict[str, Any]], dict[str, Any]]] = {
+    "inventory": inventory,
+    "maintenance": maintenance,
+    "dump": dump_action,
+    "cleanup": cleanup,
+}

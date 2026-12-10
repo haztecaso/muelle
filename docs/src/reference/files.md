@@ -81,3 +81,18 @@ WordPress sites (each part may be `{"error": "..."}` instead):
 | `db` | `bytes` of the database |
 | `disk` | `bytes` and `files` under `root` |
 | `checksums` | `ok` and `output` of `wp core verify-checksums` |
+
+## Backups
+
+Under `<stateDir>/backups/`, written by the backup units (user
+`muelle-backup`) and read by `muelle backups`:
+
+| file | content |
+|---|---|
+| `<site>.run.json` | the last run: `site`, `kind`, `started`, `finished`, `ok`, `error`, `maintenance_was_active`, and per destination `ok`, `archive`, `error`, `prune_error` |
+| `<site>.json` | the inventory: per destination `archives`, `last`, `age_seconds`, `size` (`original`, `compressed`, `deduplicated` bytes), `stale` or `error`; plus `last_run`, `generated_at` and `stale` |
+| `_destinations.json` | per destination, the repository's `total_size` and `deduplicated_size` |
+| `locks/<destination>.lock` | one lock per destination |
+
+`/var/lib/muelle-backup-spool/<site>/db.sql` holds a site's database dump only
+while a backup runs (mode 0700, owned by the site's user).

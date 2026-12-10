@@ -1,0 +1,202 @@
+# Backups of the sites with the `backup` capability: where they go
+# (`destinations`, shared by every site), how long they are kept, and the units
+# that run them. Off unless a destination is declared. The units run as their
+# own user, which can read every site (CAP_DAC_READ_SEARCH) and write nothing
+# but its state; repository secrets reach it as systemd credentials.
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  inherit (lib) mkOption mkIf types;
+  cfg = config.services.muelle;
+  bcfg = cfg.backups;
+  muelle = cfg.package;
+  backed = lib.filterAttrs (_: e: lib.elem "backup" e.capabilities) cfg.registry;
+
+  destinationModule = {
+    options = {
+      repo = mkOption {
+        type = types.str;
+        example = "ssh://backup@nas.example.com/./muelle";
+        description = "borg repository, shared by every site (archives are `<kind>_<site>_<timestamp>`).";
+      };
+      passphraseFile = mkOption {
+        type = types.nullOr types.path;
+        default = null;
+        description = "File with the repository passphrase, read as root. Null: unencrypted repository.";
+      };
+      sshKeyFile = mkOption {
+        type = types.nullOr types.path;
+        default = null;
+        description = "SSH private key for a remote repository, read as root. The host key must be in the host's known_hosts.";
+      };
+      prune = mkOption {
+        type = types.enum [
+          "host"
+          "external"
+        ];
+        default = "host";
+        description = ''
+          `host`: muelle prunes the repository after each backup, with `retention`.
+          `external`: never; use an append-only key and prune from a trusted machine,
+          so a compromised web host cannot delete its own backups.
+        '';
+      };
+    };
+  };
+
+  credentials = lib.concatLists (
+    lib.mapAttrsToList (
+      n: d:
+      lib.optional (d.passphraseFile != null) "pass-${n}:${d.passphraseFile}"
+      ++ lib.optional (d.sshKeyFile != null) "key-${n}:${d.sshKeyFile}"
+    ) bcfg.destinations
+  );
+
+  service = exec: {
+    environment = {
+      MUELLE_CONFIG = "${cfg.configFile}";
+      BORG_BASE_DIR = "/var/lib/muelle-backup";
+    };
+    path = [
+      pkgs.borgbackup
+      pkgs.openssh
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${muelle}/bin/muelle-backup ${exec}";
+      User = "muelle-backup";
+      Group = "muelle-backup";
+      StateDirectory = "muelle-backup";
+      LoadCredential = credentials;
+      TimeoutStartSec = "6h";
+      CapabilityBoundingSet = [ "CAP_DAC_READ_SEARCH" ];
+      AmbientCapabilities = [ "CAP_DAC_READ_SEARCH" ];
+      UMask = "0022";
+      ReadWritePaths = [ "${cfg.stateDir}/backups" ];
+      ProtectSystem = "strict";
+      ProtectHome = true;
+      PrivateTmp = true;
+      PrivateDevices = true;
+      NoNewPrivileges = true;
+      RestrictSUIDSGID = true;
+      ProtectKernelTunables = true;
+      ProtectControlGroups = true;
+    };
+  };
+in
+{
+  options.services.muelle.backups = {
+    schedule = mkOption {
+      type = types.str;
+      default = "daily";
+      description = "`OnCalendar` of `muelle-backup.timer`; every site is backed up in one run, in series.";
+    };
+    destinations = mkOption {
+      type = types.attrsOf (types.submodule destinationModule);
+      default = { };
+      description = "Repositories every site is backed up to. Empty: muelle makes no backups.";
+    };
+    retention = {
+      within = mkOption {
+        type = types.nullOr types.str;
+        default = "1d";
+        description = "Keep every archive of this period (`borg prune --keep-within`); null: none.";
+      };
+      daily = mkOption {
+        type = types.ints.unsigned;
+        default = 7;
+        description = "Daily archives kept per site (0: none).";
+      };
+      weekly = mkOption {
+        type = types.ints.unsigned;
+        default = 4;
+        description = "Weekly archives kept per site (0: none).";
+      };
+      monthly = mkOption {
+        type = types.ints.unsigned;
+        default = 12;
+        description = "Monthly archives kept per site (0: none).";
+      };
+      yearly = mkOption {
+        type = types.ints.unsigned;
+        default = 0;
+        description = "Yearly archives kept per site (0: none).";
+      };
+    };
+    staleAfterHours = mkOption {
+      type = types.ints.positive;
+      default = 36;
+      description = ''
+        Age of a site's last archive after which the inventory reports it
+        `stale`. About 1.5 times the interval of `schedule`: adjust it when
+        you change the schedule.
+      '';
+    };
+    spoolDir = mkOption {
+      type = types.str;
+      internal = true;
+      readOnly = true;
+      default = "/var/lib/muelle-backup-spool";
+      description = "Where each site's helper leaves its database dump, `<spoolDir>/<site>/db.sql`.";
+    };
+  };
+
+  config = mkIf (cfg.enable && bcfg.destinations != { }) {
+    users.users.muelle-backup = {
+      isSystemUser = true;
+      group = "muelle-backup";
+      # reaches the helper sockets
+      extraGroups = [ "muelle" ];
+    };
+    users.groups.muelle-backup = { };
+
+    systemd.tmpfiles.rules = [
+      # owned by muelle, like stateDir (tmpfiles refuses other owners below it);
+      # the backup user writes through its group
+      "d ${cfg.stateDir}/backups 0775 muelle muelle-backup -"
+      "d ${cfg.stateDir}/backups/locks 0770 muelle muelle-backup -"
+      "d ${bcfg.spoolDir} 0755 root root -"
+    ]
+    ++ lib.mapAttrsToList (
+      name: e: "d ${bcfg.spoolDir}/${name} 0700 ${e.helper.user} ${e.helper.user} -"
+    ) backed;
+
+    systemd.services.muelle-backup = service "run" // {
+      description = "Back up every muelle site";
+    };
+    systemd.services."muelle-backup@" = service "run %i" // {
+      description = "Back up muelle site %i";
+    };
+    systemd.timers.muelle-backup = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnCalendar = bcfg.schedule;
+        Persistent = true;
+        RandomizedDelaySec = "1h";
+      };
+    };
+
+    systemd.services.muelle-backups-inventory = service "inventory" // {
+      description = "Refresh muelle's backup inventory";
+    };
+    systemd.timers.muelle-backups-inventory = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnCalendar = "daily";
+        Persistent = true;
+        RandomizedDelaySec = "1h";
+      };
+    };
+
+    assertions = [
+      {
+        assertion = backed != { };
+        message = "services.muelle.backups.destinations is set but no site has backups (services.muelle.wordpress.sites.<name>.backup.enable)";
+      }
+    ];
+  };
+}

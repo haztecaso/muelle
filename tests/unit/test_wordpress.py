@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -23,6 +24,9 @@ case "$*" in
   "theme list --format=json --fields=name,status,version,update,update_version")
     echo "Error: themes broken" >&2; exit 1 ;;
   "db size --size_format=b") echo 5865472 ;;
+  "maintenance-mode status") echo "Maintenance mode is not active." ;;
+  "maintenance-mode activate") echo "Success: Activated Maintenance mode." ;;
+  "maintenance-mode deactivate") echo "Success: Deactivated Maintenance mode." ;;
   "core verify-checksums") echo "Success: WordPress installation verifies against checksums." ;;
   *) echo "unexpected: $*" >&2; exit 2 ;;
 esac
@@ -82,7 +86,7 @@ def test_missing_wp_cli(config: Config, monkeypatch: pytest.MonkeyPatch) -> None
 
 
 def test_actions_whitelist() -> None:
-    assert set(wordpress.ACTIONS) == {"inventory"}
+    assert set(wordpress.ACTIONS) == {"inventory", "maintenance", "dump", "cleanup"}
 
 
 def test_php_notices_on_stdout_go_to_stderr(
@@ -96,3 +100,77 @@ def test_php_notices_on_stdout_go_to_stderr(
     assert inv["db"] == {"bytes": 5865472}
     assert inv["plugins"]["items"][0]["name"] == "akismet"
     assert "Deprecated: Case statements" in capsys.readouterr().err
+
+
+BACKUP_SITE: dict[str, Any] = {
+    "kind": "wordpress",
+    "root": "/srv/w/a.test",
+    "app_name": "wpa",
+    "capabilities": ["backup"],
+    "backup": {"maintenance_mode": "dump", "excludes": ["wp-content/cache"], "spool": "/var/lib/muelle-backup-spool/a"},
+}
+
+
+def test_site_with_backup() -> None:
+    site = wordpress.WordPressSite.from_json("a", BACKUP_SITE)
+    assert site.backup == wordpress.WordPressBackup(
+        maintenance_mode="dump", excludes=("wp-content/cache",), spool=Path("/var/lib/muelle-backup-spool/a")
+    )
+
+
+def test_site_without_backup() -> None:
+    assert wordpress.WordPressSite.from_json("a", {**BACKUP_SITE, "backup": None}).backup is None
+
+
+def test_bad_maintenance_mode_is_refused() -> None:
+    from muelle.sites import ConfigError
+
+    bad = {**BACKUP_SITE, "backup": {**BACKUP_SITE["backup"], "maintenance_mode": "always"}}
+    with pytest.raises(ConfigError, match="maintenance_mode"):
+        wordpress.WordPressSite.from_json("a", bad)
+
+
+def backup_site(tmp_path: Path) -> wordpress.WordPressSite:
+    return wordpress.WordPressSite.from_json(
+        "a",
+        {
+            "kind": "wordpress",
+            "root": str(tmp_path / "root"),
+            "app_name": "wpa",
+            "backup": {"maintenance_mode": "dump", "excludes": [], "spool": str(tmp_path / "spool")},
+        },
+    )
+
+
+def test_maintenance_actions(wp: Path, tmp_path: Path) -> None:
+    site = backup_site(tmp_path)
+    assert wordpress.maintenance(site, {"state": "status"}) == {"active": False}
+    assert wordpress.maintenance(site, {"state": "on"}) == {"state": "on"}
+    assert wordpress.maintenance(site, {"state": "off"}) == {"state": "off"}
+    with pytest.raises(ActionError):
+        wordpress.maintenance(site, {"state": "maybe"})
+    with pytest.raises(ActionError):
+        wordpress.maintenance(site, {})
+
+
+def test_dump_and_cleanup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    site = backup_site(tmp_path)
+
+    def fake_dump(db: str, dest: Path) -> int:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(db)
+        return 2
+
+    monkeypatch.setattr(wordpress.dump, "mysql_dump", fake_dump)
+    assert wordpress.dump_action(site, {}) == {"path": str(tmp_path / "spool" / "db.sql"), "bytes": 2}
+    assert (tmp_path / "spool" / "db.sql").read_text() == "wpa"
+    wordpress.cleanup(site, {})
+    assert not (tmp_path / "spool" / "db.sql").exists()
+
+
+def test_backup_actions_refuse_a_site_without_backup() -> None:
+    site = wordpress.WordPressSite.from_json(
+        "a", {"kind": "wordpress", "root": "/r", "app_name": "wpa", "backup": None}
+    )
+    with pytest.raises(ActionError, match="not enabled"):
+        wordpress.dump_action(site, {})

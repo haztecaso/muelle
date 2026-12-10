@@ -1,8 +1,10 @@
 import io
 import json
 import os
+from pathlib import Path
 
 import pytest
+from helpers import make_config
 from test_index import deployed
 
 from muelle import cli
@@ -157,3 +159,24 @@ def test_inventory_quiet(config: Config) -> None:
     code, out = run(config, "inventory", "demo", "--refresh", "--quiet")
     assert (code, out) == (0, "")
     assert (config.state_dir / "inventory" / "demo.json").exists()
+
+
+def test_backups_reads_the_cache(tmp_path: Path) -> None:
+    cfg = make_config(tmp_path, dests=("nas",))
+    (tmp_path / "state" / "backups").mkdir(parents=True)
+    (tmp_path / "state" / "backups" / "shop.json").write_text(json.dumps({"site": "shop", "stale": False}))
+    code, out = run(cfg, "backups")
+    assert code == 0
+    assert json.loads(out)["sites"]["shop"] == {"site": "shop", "stale": False}
+
+
+def test_backups_exits_1_when_stale_or_missing(tmp_path: Path) -> None:
+    cfg = make_config(tmp_path, dests=("nas",))
+    assert run(cfg, "backups", "shop")[0] == 1  # no cache yet
+    (tmp_path / "state" / "backups").mkdir(parents=True)
+    (tmp_path / "state" / "backups" / "shop.json").write_text(json.dumps({"stale": True}))
+    assert run(cfg, "backups", "shop")[0] == 1
+
+
+def test_backups_refuses_a_site_without_backup(tmp_path: Path) -> None:
+    assert run(make_config(tmp_path), "backups", "nope")[0] == 1

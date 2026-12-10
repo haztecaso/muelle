@@ -8,6 +8,7 @@ dependencies = []
 
 [project.scripts]
 muelle = "muelle.cli:main"
+muelle-backup = "muelle.backup:main"
 muelle-client = "muelle.client:main"
 muelle-receive = "muelle.receive:main"
 muelle-site-helper = "muelle.helper:main"

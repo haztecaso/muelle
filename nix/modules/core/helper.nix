@@ -83,9 +83,10 @@ in
           MemoryMax = hcfg.memoryMax;
           CPUQuota = hcfg.cpuQuota;
           UMask = "0077";
-          # read-only everywhere: the inventory writes nothing; actions that
-          # write (restore, updates) will add their own paths
+          # read-only except what the kind asks for (e.g. backups: the site root, for
+          # maintenance mode, and its spool)
           ProtectSystem = "strict";
+          ReadWritePaths = e.helper.writePaths;
           ProtectHome = true;
           PrivateTmp = true;
           PrivateDevices = true;

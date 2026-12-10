@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from . import protocol
+from .backup_config import Backups
 from .sites import ConfigError, Deploy, Site, StaticSite, build
 from .state import StateDir
 from .wordpress import WordPressSite
@@ -39,11 +40,16 @@ class Config:
     max_extracted_bytes: int
     max_artifact_files: int
     sites: dict[str, Site]
+    backups: Backups | None = None
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> Config:
         sites = {name: parse_site(name, s) for name, s in data.get("sites", {}).items()}
         typed: dict[str, Any] = {"sites": sites}
+        if data.get("backups"):
+            typed["backups"] = Backups.from_json(data["backups"], "backups")
+        else:
+            typed["backups"] = None
         for key in ("base_dir", "state_dir"):
             if key in data:
                 typed[key] = Path(data[key])
@@ -72,6 +78,11 @@ class Config:
     def inventoried(self) -> dict[str, Site]:
         """Sites with the `inventory` capability."""
         return {name: s for name, s in self.sites.items() if "inventory" in s.capabilities}
+
+    @cached_property
+    def backed_up(self) -> dict[str, Site]:
+        """Sites with the `backup` capability."""
+        return {name: s for name, s in self.sites.items() if "backup" in s.capabilities}
 
     def deploy(self, site: str) -> Deploy:
         """SITE's deploy component; KeyError if it is not deployed from CI."""

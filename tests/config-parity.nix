@@ -15,8 +15,10 @@ pkgs.runCommand "muelle-config-parity"
     python3 - ${settings} <<'EOF'
     import json, sys
     from dataclasses import fields
+    from muelle.backup_config import Backups, Destination, Retention
     from muelle.config import KINDS, Config
     from muelle.sites import Deploy, Helper
+    from muelle.wordpress import WordPressBackup
 
     data = json.load(open(sys.argv[1]))
     errors = []
@@ -35,6 +37,14 @@ pkgs.runCommand "muelle-config-parity"
             compare(f"sites.{name}.deploy", set(site["deploy"]), Deploy)
         if site["helper"] is not None:
             compare(f"sites.{name}.helper", set(site["helper"]), Helper)
+    if data["backups"] is not None:
+        compare("backups", set(data["backups"]), Backups)
+        compare("backups.retention", set(data["backups"]["retention"]), Retention)
+        for n, d in data["backups"]["destinations"].items():
+            compare(f"backups.destinations.{n}", set(d), Destination)
+    for name, site in data["sites"].items():
+        if site.get("backup") is not None:
+            compare(f"sites.{name}.backup", set(site["backup"]), WordPressBackup)
     if errors:
         sys.exit("\n".join(errors))
 

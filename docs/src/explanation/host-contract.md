@@ -13,8 +13,9 @@ through options. Every change that adds an assumption updates this page.
   leaves the rest of nginx alone. A log format named in `accessLogFormat`
   must be defined elsewhere.
 - systemd runs the units muelle declares (`webhook.service`,
-  `muelle-prune.timer`, `muelle-inventory.timer`, and per site with a
-  helper `muelle-site-<name>.socket`) and creates its directories through
+  `muelle-prune.timer`, `muelle-inventory.timer`, with backups
+  `muelle-backup.timer` and `muelle-backups-inventory.timer`, and per site
+  with a helper `muelle-site-<name>.socket`) and creates its directories through
   tmpfiles. The webhook daemon listens on `127.0.0.1:<port>`, which must be
   free; helper sockets live in `/run/muelle/site/`.
 - The clock is synchronised: payload timestamps may differ from it by at
@@ -32,8 +33,10 @@ With any `wordpress.sites`:
 - nginx is built with the brotli module, and with `caching.enable` also
   cache-purge (`services.nginx.additionalModules`), so the host's nginx
   package must accept them. Cached pages go to `/var/cache/nginx/<appName>`.
-- Each site's database is added to `services.mysqlBackup.databases`; the
-  host enables and configures `services.mysqlBackup` itself.
+- While `services.muelle.wordpress.registerMysqlBackup` is true
+  (**deprecated**, default; removed in muelle 5), each site's database is
+  added to `services.mysqlBackup.databases`; the host enables and
+  configures `services.mysqlBackup` itself.
 - WordPress itself (core, `wp-config.php`, plugins, uploads) lives in the
   site's `root` and is managed by the operator. muelle does not create
   `root` nor install WordPress.
@@ -43,6 +46,36 @@ With any `wordpress.sites`:
   read-only and outbound network allowed (update checks reach
   api.wordpress.org). `root` must not be under `/home`: the helper runs
   with `ProtectHome`.
+
+## Backups
+
+Only with `services.muelle.backups.destinations` set (otherwise muelle makes
+no backups and assumes nothing of this section):
+
+- borg is installed by muelle (`pkgs.borgbackup`); the host provides the
+  repositories, initialised by the operator. A remote repository's host key
+  is in the host's `known_hosts` (muelle runs ssh with `BatchMode`).
+- `passphraseFile` and `sshKeyFile` exist, readable by root, when
+  `muelle-backup.service` starts; systemd passes them to the unit as
+  credentials.
+- The system user and group `muelle-backup` are free. The unit runs as that
+  user and reads every site's `root` through `CAP_DAC_READ_SEARCH`; it
+  writes only to `<stateDir>/backups` and `/var/lib/muelle-backup` (borg's
+  cache). A repository at a local path must be writable by the unit
+  (`ReadWritePaths` of `systemd.services.muelle-backup`, of
+  `"muelle-backup@"` and of `muelle-backups-inventory`).
+- `services.mysql.package` provides `mariadb-dump`, which the helper of a
+  WordPress site runs as the site's user.
+- The helper of a backed-up WordPress site may write to the site's `root`
+  (wp-cli's maintenance mode writes `.maintenance` there) and to its spool,
+  `/var/lib/muelle-backup-spool/<site>`, where the database dump waits for the
+  backup. Other helpers stay read-only.
+- To keep a compromised web host from deleting its own backups, give the
+  host an append-only key (`borg serve --append-only --restrict-to-path` in
+  the repository's `authorized_keys`), set `prune = "external"` and prune
+  from a trusted machine. With borg 1.x, a later prune with a full-access
+  key makes the deletions of an append-only session permanent: check the
+  repository's transaction log first.
 
 ## Certificates and DNS
 

@@ -40,6 +40,27 @@ in
         max_artifact_bytes = cfg.maxArtifactBytes;
         max_extracted_bytes = cfg.maxExtractedBytes;
         max_artifact_files = cfg.maxArtifactFiles;
+        backups =
+          if cfg.backups.destinations == { } then
+            null
+          else
+            {
+              destinations = lib.mapAttrs (_: d: {
+                inherit (d) repo prune;
+                passphrase = d.passphraseFile != null;
+                ssh_key = d.sshKeyFile != null;
+              }) cfg.backups.destinations;
+              retention = {
+                inherit (cfg.backups.retention)
+                  within
+                  daily
+                  weekly
+                  monthly
+                  yearly
+                  ;
+              };
+              stale_after_hours = cfg.backups.staleAfterHours;
+            };
         # every site of the registry; kinds add their own fields through `settings`
         sites = lib.mapAttrs (
           name: e:
