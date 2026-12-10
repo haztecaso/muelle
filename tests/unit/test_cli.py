@@ -137,3 +137,23 @@ def test_index_rebuilds_listing(config: Config) -> None:
     deployed(config, "demo", "next", "next", "main", "2026-01-01T00:00:00Z")
     assert run(config, "index")[0] == 0
     assert "next-demo" in (config.state_dir / "index" / "index.json").read_text()
+
+
+def test_inventory_prints_json_per_site(config: Config) -> None:
+    code, out = run(config, "inventory", "demo")
+    assert code == 0
+    assert list(json.loads(out)) == ["demo"]
+
+
+def test_inventory_fails_when_a_site_fails(config: Config) -> None:
+    code, out = run(config, "inventory", "--refresh")
+    assert code == 1
+    data = json.loads(out)
+    assert set(data) == {"demo", "prodonly", "blog"}
+    assert "error" in data["blog"]
+
+
+def test_inventory_quiet(config: Config) -> None:
+    code, out = run(config, "inventory", "demo", "--refresh", "--quiet")
+    assert (code, out) == (0, "")
+    assert (config.state_dir / "inventory" / "demo.json").exists()

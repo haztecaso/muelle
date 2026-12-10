@@ -40,12 +40,16 @@
   - [client](reference/python/client.md)
   - [config](reference/python/config.md)
   - [download](reference/python/download.md)
+  - [helper](reference/python/helper.md)
   - [index](reference/python/index.md)
+  - [inventory](reference/python/inventory.md)
   - [protocol](reference/python/protocol.md)
   - [prune](reference/python/prune.md)
   - [receive](reference/python/receive.md)
+  - [sites](reference/python/sites.md)
   - [state](reference/python/state.md)
   - [worker](reference/python/worker.md)
+  - [wordpress](reference/python/wordpress.md)
 
 # Development
 
