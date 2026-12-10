@@ -133,6 +133,16 @@ in
       inherit (s) domain;
       prodUrl = "https://${s.domain}";
       capabilities = [ "inventory" ];
+      helper = {
+        user = s.appName;
+        packages = [ pkgs.wp-cli ];
+        # wp-cli caches downloads under HOME, which is root: keep it in the private /tmp
+        environment.WP_CLI_CACHE_DIR = "/tmp/wp-cli-cache";
+      };
+      settings = {
+        root = s.root;
+        app_name = s.appName;
+      };
     }) sites;
 
     assertions = [

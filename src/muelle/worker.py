@@ -75,6 +75,15 @@ def preview_slots(site_dir: Path) -> list[Path]:
     return [p for p in subdirs(site_dir) if protocol.is_preview_slot(p.name)]
 
 
+def slots(site_dir: Path) -> list[Path]:
+    """prod, next, then previews newest first."""
+    order = {"prod": 0, "next": 1}
+    found = [p for p in subdirs(site_dir) if p.name in order or protocol.is_preview_slot(p.name)]
+    found.sort(key=lambda p: mtime(p / "meta.json"), reverse=True)
+    found.sort(key=lambda p: order.get(p.name, 2))
+    return found
+
+
 def deploy(config: Config, job: Job, state: StateDir, fetch: Downloader = download) -> str:
     """Installs the artifact as the slot's current release; returns the slot URL."""
     site_dir = config.base_dir / job.site

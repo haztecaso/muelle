@@ -1,7 +1,8 @@
 # services.muelle: options shared by every part of the module.
 #
 #   core/    site registry, user, directories, config JSON, admin CLI,
-#            webhook and prune units, CI options of deployed sites
+#            webhook, prune and inventory units, site helpers, CI options
+#            of deployed sites
 #   nginx/   the muelle domain vhost (hooks, status, listing), shared headers
 #   static/  static sites (static.sites): prod, next/preview and apex vhosts
 #   wordpress/ WordPress sites (wordpress.sites, experimental): vhost,

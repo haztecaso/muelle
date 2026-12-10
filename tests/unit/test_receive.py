@@ -1,9 +1,8 @@
-import dataclasses
 import json
 from typing import Any, Literal
 
 import pytest
-from helpers import NOW, SHA, deploy
+from helpers import NOW, SHA, deploy, with_deploy
 
 from muelle import protocol, receive
 from muelle.config import Config
@@ -39,8 +38,7 @@ def test_preview_url_uses_slot(config: Config) -> None:
 
 
 def test_public_apex_moves_next_and_previews(config: Config) -> None:
-    demo = dataclasses.replace(config.sites["demo"], public_apex="demo.test")
-    config = dataclasses.replace(config, sites=config.sites | {"demo": demo})
+    config = with_deploy(config, "demo", public_apex="demo.test")
     slot = protocol.slot_for("demo", "preview", "feat/x", SHA)
     assert validate(deploy(env="preview", branch="feat/x"), "demo", config, NOW) == f"https://{slot}.demo.test"
     assert validate(deploy(), "demo", config, NOW) == "https://next.demo.test"
@@ -96,8 +94,7 @@ def test_env_not_allowed_for_site(config: Config) -> None:
 
 
 def with_prod_branches(config: Config, branches: tuple[str, ...] | None) -> Config:
-    demo = dataclasses.replace(config.sites["demo"], prod_branches=branches)
-    return dataclasses.replace(config, sites=config.sites | {"demo": demo})
+    return with_deploy(config, "demo", prod_branches=branches)
 
 
 def test_prod_defaults_to_main(config: Config) -> None:
@@ -118,19 +115,12 @@ def test_prod_branches_null_allows_any(config: Config) -> None:
     validate(deploy(env="prod", branch="feat/x"), "demo", with_prod_branches(config, None), NOW)
 
 
-def test_prod_branches_from_json(config: Config) -> None:
-    data = {"kind": "static", "repo": "o/r", "prod_url": "u", "envs": ["prod"], "artifact_url_prefix": "p"}
-    assert Config.from_json(_raw(config, data | {"prod_branches": ["a"]})).sites["x"].prod_branches == ("a",)
-    assert Config.from_json(_raw(config, data | {"prod_branches": None})).sites["x"].prod_branches is None
-
-
-def _raw(config: Config, site: dict[str, Any]) -> dict[str, Any]:
-    fields = {f.name: getattr(config, f.name) for f in dataclasses.fields(config)}
-    return fields | {"base_dir": str(config.base_dir), "state_dir": str(config.state_dir), "sites": {"x": site}}
-
-
 def test_unknown_site(config: Config) -> None:
     assert rejected(deploy(site="ghost"), config, site="ghost") == "unknown site"
+
+
+def test_site_not_deployed_from_ci_is_unknown(config: Config) -> None:
+    assert rejected(deploy(site="blog"), config, site="blog") == "unknown site"
 
 
 def test_not_an_object(config: Config) -> None:

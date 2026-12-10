@@ -66,8 +66,9 @@ def validate(payload: object, hook_site: str, config: Config, now: int) -> str:
     _check(_ID, field(payload, "id"), "invalid id")
     if site != hook_site:
         raise Rejected("site does not match hook")
-    if site not in config.sites:
+    if site not in config.deployable:
         raise Rejected("unknown site")
+    ci = config.deploy(site)
     _check(_TS, ts, "invalid ts")
     if abs(int(ts) - now) > config.max_skew:
         raise Rejected(f"stale or future request (ts={ts} now={now})")
@@ -76,15 +77,15 @@ def validate(payload: object, hook_site: str, config: Config, now: int) -> str:
         raise Rejected("invalid branch")
     # optional: only linked from the listing, and only to the site's own repo
     run_url = field(payload, "run_url")
-    if run_url and not re.fullmatch(rf"https://github\.com/{re.escape(config.sites[site].repo)}{_RUN_ID}", run_url):
+    if run_url and not re.fullmatch(rf"https://github\.com/{re.escape(ci.repo)}{_RUN_ID}", run_url):
         raise Rejected("invalid run_url")
 
     if action in ("deploy", "announce", "abort"):
         if env not in protocol.ENVS:
             raise Rejected("invalid env")
-        if env not in config.sites[site].envs:
+        if env not in ci.envs:
             raise Rejected(f"env '{env}' not allowed for site '{site}'")
-        prod_branches = config.sites[site].prod_branches
+        prod_branches = ci.prod_branches
         if env == "prod" and prod_branches is not None and branch not in prod_branches:
             raise Rejected(f"branch '{branch}' may not deploy to prod (allowed: {', '.join(prod_branches)})")
         _check(_SHA, sha, "invalid sha")
@@ -92,7 +93,7 @@ def validate(payload: object, hook_site: str, config: Config, now: int) -> str:
             return config.slot_url(site, env, branch, sha)
         _check(_SHA256, field(payload, "sha256"), "invalid sha256")
         artifact_url = field(payload, "artifact_url")
-        prefix = config.sites[site].artifact_url_prefix
+        prefix = ci.artifact_url_prefix
         if not artifact_url.startswith(prefix):
             raise Rejected(f"artifact_url not allowed (must start with {prefix})")
         _check(_ARTIFACT_URL, artifact_url, "invalid artifact_url")

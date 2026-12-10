@@ -9,21 +9,23 @@ requests: a `host-...` status file and log, then the listing is refreshed.
 """
 
 import argparse
+import json
 import os
 import re
 import secrets
 import shutil
 import sys
 import time
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager, redirect_stdout
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO
 
-from . import index, protocol, worker
+from . import index, inventory, protocol, worker
 from . import prune as prune_mod
 from .config import Config
+from .sites import Site
 from .state import utc_now
 
 
@@ -31,14 +33,20 @@ class CliError(Exception):
     pass
 
 
-def _site(config: Config, name: str) -> str:
-    if name not in config.sites:
-        raise CliError(f"unknown site '{name}' (known: {', '.join(config.sites)})")
-    return name
+def _site(
+    config: Config, name: str, among: Mapping[str, Site] | None = None, why: str = "is not deployed from CI"
+) -> str:
+    """NAME if it is one of AMONG (default: sites deployed from CI); WHY explains the others."""
+    known = config.deployable if among is None else among
+    if name in known:
+        return name
+    if name in config.sites:
+        raise CliError(f"site '{name}' ({config.sites[name].kind}) {why}")
+    raise CliError(f"unknown site '{name}' (known: {', '.join(known)})")
 
 
 def _sites(config: Config, name: str | None) -> list[str]:
-    return [_site(config, name)] if name else list(config.sites)
+    return [_site(config, name)] if name else list(config.deployable)
 
 
 def _slot(slot: str) -> str:
@@ -57,20 +65,11 @@ def _table(rows: list[list[str]], out: IO[str]) -> None:
         print("  ".join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)).rstrip(), file=out)
 
 
-def _slots(config: Config, site: str) -> list[Path]:
-    """prod, next, then previews newest first."""
-    order = {"prod": 0, "next": 1}
-    slots = [p for p in worker.subdirs(config.base_dir / site) if p.name in order or protocol.is_preview_slot(p.name)]
-    slots.sort(key=lambda p: worker.mtime(p / "meta.json"), reverse=True)
-    slots.sort(key=lambda p: order.get(p.name, 2))
-    return slots
-
-
 def status(config: Config, sites: list[str], out: IO[str]) -> None:
     for site in sites:
         print(f"{site}  {config.sites[site].prod_url}", file=out)
         rows = [["  slot", "branch", "current", "releases", "deployed", "url"]]
-        for slot in _slots(config, site):
+        for slot in worker.slots(config.base_dir / site):
             meta = index.read_meta(slot)
             current = worker.current_release(slot)
             rows.append(
@@ -177,6 +176,18 @@ def prune(config: Config, sites: list[str], out: IO[str]) -> None:
         prune_mod.prune(config, sites=sites)
 
 
+def show_inventory(config: Config, site: str | None, fresh: bool, quiet: bool, out: IO[str]) -> int:
+    names = [_site(config, site, config.inventoried, "has no inventory")] if site else list(config.inventoried)
+    result = {name: inventory.get(config, name, fresh=fresh) for name in names}
+    if not quiet:
+        json.dump(result, out, indent=2)
+        out.write("\n")
+    failed = [name for name, inv in result.items() if "error" in inv]
+    if failed:
+        print(f"muelle: inventory failed for {', '.join(failed)}", file=sys.stderr)
+    return 1 if failed else 0
+
+
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="muelle", description="muelle admin CLI")
     sub = p.add_subparsers(dest="command", required=True)
@@ -200,6 +211,10 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("-n", type=int, default=20, help="how many (default 20)")
     s = sub.add_parser("log", help="log of a job")
     s.add_argument("id")
+    s = sub.add_parser("inventory", help="what is deployed or installed in each site, as JSON")
+    s.add_argument("site", nargs="?")
+    s.add_argument("--refresh", action="store_true", help="collect now instead of reading the cache")
+    s.add_argument("-q", "--quiet", action="store_true", help="print nothing (used by muelle-inventory.timer)")
     return p
 
 
@@ -225,6 +240,8 @@ def run(argv: Sequence[str], config: Config, out: IO[str] = sys.stdout) -> int:
                 jobs(config, args.n, args.site and _site(config, args.site), out)
             case "log":
                 show_log(config, args.id, out)
+            case "inventory":
+                return show_inventory(config, args.site, args.refresh, args.quiet, out)
     except CliError as e:
         print(f"muelle: {e}", file=sys.stderr)
         return 1

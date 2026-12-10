@@ -1,5 +1,5 @@
-# systemd units: the webhook daemon receiving `/hooks/<site>` and the daily
-# prune. Both run the muelle package as the muelle user.
+# systemd units: the webhook daemon receiving `/hooks/<site>`, the daily
+# prune and the daily inventory, all running the muelle package as muelle.
 {
   config,
   lib,
@@ -11,6 +11,7 @@ let
   muelle = cfg.package;
   # one hook and one credential per site deployed from CI
   deployable = lib.filterAttrs (_: e: lib.elem "deploy" e.capabilities) cfg.registry;
+  inventoried = lib.filterAttrs (_: e: lib.elem "inventory" e.capabilities) cfg.registry;
 
   # every muelle unit: write access to baseDir and stateDir only
   hardening = {
@@ -103,6 +104,25 @@ in
       };
     };
     systemd.timers.muelle-prune = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnCalendar = "daily";
+        Persistent = true;
+        RandomizedDelaySec = "1h";
+      };
+    };
+
+    systemd.services.muelle-inventory = mkIf (inventoried != { }) {
+      description = "Refresh muelle's site inventory";
+      environment.MUELLE_CONFIG = "${cfg.configFile}";
+      serviceConfig = hardening // {
+        Type = "oneshot";
+        ExecStart = "${muelle}/bin/muelle inventory --refresh --quiet";
+        User = "muelle";
+        Group = "muelle";
+      };
+    };
+    systemd.timers.muelle-inventory = mkIf (inventoried != { }) {
       wantedBy = [ "timers.target" ];
       timerConfig = {
         OnCalendar = "daily";

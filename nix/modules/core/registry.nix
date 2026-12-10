@@ -43,8 +43,44 @@ let
         description = ''
           What muelle does for the site. `deploy`: builds arrive from CI
           through `/hooks/<name>` (needs `ci` and `prodUrl`). `inventory`:
-          muelle can report what is installed in the site (WordPress core,
-          plugins, themes); served by the site helper, not yet available.
+          `muelle inventory` reports what is deployed or installed in the
+          site, read directly or, for sites with a `helper`, through it.
+        '';
+      };
+      helper = mkOption {
+        type = types.nullOr (
+          types.submodule {
+            options = {
+              user = mkOption {
+                type = types.str;
+                description = "System user the site's helper runs as.";
+              };
+              packages = mkOption {
+                type = types.listOf types.package;
+                default = [ ];
+                description = "Packages on the helper's PATH (e.g. wp-cli).";
+              };
+              environment = mkOption {
+                type = types.attrsOf types.str;
+                default = { };
+                description = "Extra environment of the helper.";
+              };
+            };
+          }
+        );
+        default = null;
+        description = ''
+          The site helper: actions muelle runs as the site's own user, through
+          `<siteHelper.socketDir>/<name>.sock` (see `core/helper.nix`). Null
+          for kinds whose files muelle owns.
+        '';
+      };
+      settings = mkOption {
+        type = types.attrs;
+        default = { };
+        description = ''
+          The kind's own fields of the site in the config JSON, with the
+          names of its Python class (snake_case). Opaque to core.
         '';
       };
       ci = mkOption {

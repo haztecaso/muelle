@@ -1,8 +1,8 @@
-import dataclasses
 import os
 from datetime import UTC, datetime
 
 import pytest
+from helpers import with_deploy
 from test_index import deployed
 
 from muelle import prune
@@ -13,8 +13,9 @@ NOW = datetime(2026, 3, 1, tzinfo=UTC)
 
 @pytest.fixture
 def ttl_config(config: Config) -> Config:
-    sites = {name: dataclasses.replace(s, preview_ttl_days=30) for name, s in config.sites.items()}
-    return dataclasses.replace(config, sites=sites)
+    for name in config.deployable:
+        config = with_deploy(config, name, preview_ttl_days=30)
+    return config
 
 
 def test_expired_previews_are_removed(ttl_config: Config) -> None:

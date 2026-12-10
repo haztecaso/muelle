@@ -70,6 +70,17 @@ sudo -u wpblog wp config create --dbname=wpblog --dbuser=wpblog \
 
 then open `https://blog.example.org/` to finish the setup.
 
+## Inventory
+
+`muelle inventory <site>` reports the site's WordPress core version and
+pending updates, its plugins and themes with their updates, the size of its
+database and of its root, and whether core files match WordPress's
+checksums. muelle collects it through the site helper, as the site's user,
+caches it in `/var/lib/muelle/inventory/<site>.json` and refreshes it daily;
+`--refresh` collects it now. A part that fails (for instance the update
+check without network access) carries its own `error` and does not stop the
+rest. The helper's limits are `services.muelle.siteHelper.*`.
+
 ## Moving a site from a module of your own
 
 Keep the names the site already has, so the user, database, pool and

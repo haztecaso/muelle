@@ -17,6 +17,11 @@ def deployed(config: Config, site: str, slot: str, env: str, branch: str, at: st
     (slot_dir / "meta.json").write_text(json.dumps(meta))
 
 
+def test_collect_skips_sites_not_deployed(config: Config) -> None:
+    (config.base_dir / "blog" / "next").mkdir(parents=True)
+    assert index.collect(config) == []
+
+
 def test_collect_orders_next_first_then_newest(config: Config) -> None:
     deployed(config, "demo", "aaaaaaaa", "preview", "old", "2026-01-01T00:00:00Z")
     deployed(config, "demo", "bbbbbbbb", "preview", "new", "2026-02-01T00:00:00Z")

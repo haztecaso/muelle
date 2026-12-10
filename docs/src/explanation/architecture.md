@@ -67,11 +67,25 @@ Every kind adds its sites to an internal, read-only registry
 (`services.muelle.registry.<name>`): kind, domain, prod URL, capabilities
 and, for sites deployed from CI, their CI options (`nix/modules/core/ci.nix`).
 Core reads only the registry: one webhook hook, one `LoadCredential` and one
-directory per site with the `deploy` capability, and the config JSON read by
-the Python side, which carries the site's `kind`. WordPress sites have
-the `inventory` capability instead of `deploy`: they get no hook and stay
-out of the config JSON until the site helper reads them. Site names and prod
-domains are unique across kinds.
+directory per site with the `deploy` capability, one helper socket and
+service per site with a `helper`, and the config JSON read by the Python
+side. The config JSON carries every site, with its `kind`: Python parses
+each into the kind's class (`muelle.config.KINDS`), a subclass of
+`muelle.sites.Site` whose optional `deploy` and `helper` components say
+what muelle does with it. Site names and prod domains are unique across
+kinds.
+
+### The site helper
+
+Some actions must run as a site's own user: wp-cli, because MariaDB
+authenticates WordPress's database user by the unix socket. muelle's units
+run as `muelle` with `NoNewPrivileges`, so they cannot switch users.
+Instead, each site with a helper has a socket, `/run/muelle/site/<name>.sock`,
+that only the `muelle` group can connect to. systemd starts
+`muelle-site-helper` once per connection as the site's user, sandboxed and
+limited (`services.muelle.siteHelper`); it reads one JSON request, runs one
+action of the site's kind from a fixed list, and answers. The first action
+is `inventory`.
 
 ## Credentials
 

@@ -80,7 +80,7 @@ def test_ts_is_accepted_within_max_skew(config: Config, skew: int) -> None:
 @uses_config
 @given(suffix=url_text)
 def test_accepted_artifact_urls_stay_under_the_prefix(config: Config, suffix: str) -> None:
-    prefix = config.sites["demo"].artifact_url_prefix
+    prefix = config.deploy("demo").artifact_url_prefix
     try:
         validate(deploy(artifact_url=prefix + suffix), "demo", config, NOW)
     except Rejected:

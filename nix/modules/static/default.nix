@@ -146,7 +146,10 @@ in
       inherit name;
       kind = "static";
       inherit (s) domain prodUrl;
-      capabilities = [ "deploy" ];
+      capabilities = [
+        "deploy"
+        "inventory"
+      ];
       ci = {
         inherit (s)
           repo
