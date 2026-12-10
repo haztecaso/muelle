@@ -15,7 +15,27 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .sites import ActionError, Site, usage
+from .sites import ActionError, ConfigError, Site, build, usage
+
+MAINTENANCE_MODES = ("off", "dump", "full")
+
+
+@dataclass(frozen=True, kw_only=True)
+class WordPressBackup:
+    """The `backup` capability of a WordPress site: maintenance mode, what is left out, where its dump goes.
+
+    `excludes` are paths relative to `root` whose contents are not archived (the directories are).
+    """
+
+    maintenance_mode: str
+    excludes: tuple[str, ...]
+    spool: Path
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any], what: str) -> WordPressBackup:
+        if data.get("maintenance_mode") not in MAINTENANCE_MODES:
+            raise ConfigError(f"{what}: maintenance_mode must be one of {MAINTENANCE_MODES}")
+        return build(cls, data, what, excludes=tuple(data.get("excludes", ())), spool=Path(data["spool"]))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -24,10 +44,16 @@ class WordPressSite(Site):
 
     root: Path
     app_name: str
+    backup: WordPressBackup | None = None
 
     @classmethod
     def typed(cls, data: dict[str, Any]) -> dict[str, Any]:
-        return {"root": Path(data["root"])} if "root" in data else {}
+        typed: dict[str, Any] = {"root": Path(data["root"])} if "root" in data else {}
+        if data.get("backup"):
+            typed["backup"] = WordPressBackup.from_json(data["backup"], "backup")
+        elif "backup" in data:
+            typed["backup"] = None
+        return typed
 
 
 # a single wp-cli call; the helper's RuntimeMaxSec bounds the whole request

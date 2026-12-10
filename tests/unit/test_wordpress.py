@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -96,3 +97,31 @@ def test_php_notices_on_stdout_go_to_stderr(
     assert inv["db"] == {"bytes": 5865472}
     assert inv["plugins"]["items"][0]["name"] == "akismet"
     assert "Deprecated: Case statements" in capsys.readouterr().err
+
+
+BACKUP_SITE: dict[str, Any] = {
+    "kind": "wordpress",
+    "root": "/srv/w/a.test",
+    "app_name": "wpa",
+    "capabilities": ["backup"],
+    "backup": {"maintenance_mode": "dump", "excludes": ["wp-content/cache"], "spool": "/var/lib/muelle/backup-spool/a"},
+}
+
+
+def test_site_with_backup() -> None:
+    site = wordpress.WordPressSite.from_json("a", BACKUP_SITE)
+    assert site.backup == wordpress.WordPressBackup(
+        maintenance_mode="dump", excludes=("wp-content/cache",), spool=Path("/var/lib/muelle/backup-spool/a")
+    )
+
+
+def test_site_without_backup() -> None:
+    assert wordpress.WordPressSite.from_json("a", {**BACKUP_SITE, "backup": None}).backup is None
+
+
+def test_bad_maintenance_mode_is_refused() -> None:
+    from muelle.sites import ConfigError
+
+    bad = {**BACKUP_SITE, "backup": {**BACKUP_SITE["backup"], "maintenance_mode": "always"}}
+    with pytest.raises(ConfigError, match="maintenance_mode"):
+        wordpress.WordPressSite.from_json("a", bad)
