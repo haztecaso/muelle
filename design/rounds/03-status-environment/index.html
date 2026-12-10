@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" data-a6="a" data-a7="a">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Round 3: status and environment</title>
+<script src="../../kit/theme.js"></script>
+<link rel="stylesheet" href="../../kit/kit.css">
+<link rel="stylesheet" href="../../kit/components.css">
+<link rel="stylesheet" href="round.css">
+</head>
+<body>
+<form class="ctl" id="ctl">
+  <b>Round 3</b>
+  <fieldset><legend>A6 status</legend>
+    <label><input type="radio" name="a6" value="a"> a icon + word</label>
+    <label><input type="radio" name="a6" value="b"> b word + edge bar</label>
+    <label><input type="radio" name="a6" value="c"> c icon + word + edge bar</label></fieldset>
+  <fieldset><legend>A7 environment</legend>
+    <label><input type="radio" name="a7" value="a"> a plain label</label>
+    <label><input type="radio" name="a7" value="b"> b rule on the environment</label>
+    <label><input type="radio" name="a7" value="c"> c banner on action pages</label></fieldset>
+</form>
+<header class="topbar"><div class="in"><b>muelle</b>
+  <a href="#" aria-current="page">dashboard</a><span class="sep">|</span><a href="#">sites</a><span class="sep">|</span><a href="#">jobs</a><span class="sep">|</span><a href="#">backups</a><span class="sep">|</span><a href="#">checks</a><span class="sep">|</span><a href="#">alerts (3)</a><span class="sep">|</span><a href="#">audit log</a>
+  <span class="right">operator · <button type="button" data-theme-toggle>theme: auto</button></span></div></header>
+<div class="crumbs"><div class="in"><a href="#">muelle.example.test</a> / <a href="#">dashboard</a></div></div>
+<main class="page">
+  <h2 class="sec first">Status in lists: jobs and alerts</h2>
+  <div class="row2"><section class="box"><div class="hd"><h2>Jobs</h2><span class="right"><a href="#">all jobs »</a></span></div><table class="tbl jobs-t edge"><tr data-s="running"><td class="nw"><span class="status" data-s="running"><span class="g">●</span> running</span></td><td class="d"><a href="#">#1042</a></td><td>deploy notebook.test / preview</td><td class="nw muted d num">41 seconds ago</td></tr><tr data-s="ok"><td class="nw"><span class="status" data-s="ok"><span class="g">✓</span> ok</span></td><td class="d"><a href="#">#1041</a></td><td>inventory all sites</td><td class="nw muted d num">14 minutes ago</td></tr><tr data-s="ok"><td class="nw"><span class="status" data-s="ok"><span class="g">✓</span> ok</span></td><td class="d"><a href="#">#1040</a></td><td>deploy notebook.test / next</td><td class="nw muted d num">2 hours ago</td></tr><tr data-s="ok"><td class="nw"><span class="status" data-s="ok"><span class="g">✓</span> ok</span></td><td class="d"><a href="#">#1039</a></td><td>backup atelier-ruiz.test</td><td class="nw muted d num">5 hours ago</td></tr><tr data-s="failed"><td class="nw"><span class="status" data-s="failed"><span class="g">✗</span> failed</span></td><td class="d"><a href="#">#1035</a></td><td>deploy zine-archive.test / next</td><td class="nw muted d num">yesterday</td></tr></table></section><div class="col"><section class="box"><div class="hd"><h2>Alerts</h2><span class="muted">3 active</span><span class="right d">1 critical · 2 warnings</span></div><table class="tbl att edge"><tr data-s="critical"><td class="nw"><span class="status" data-s="critical"><span class="g">✗</span> critical</span></td><td><a href="#">gabriela-sanz.test</a></td><td>core checksum mismatch: <span class='sha'>wp-includes/version.php</span></td><td class="nw muted d">found 2 hours ago</td><td class="nw num"><a href="#">open site »</a></td></tr><tr data-s="warning"><td class="nw"><span class="status" data-s="warning"><span class="g">!</span> warning</span></td><td><a href="#">semana-larga.test</a></td><td>last backup 3 days ago (threshold 26 hours)</td><td class="nw muted d">3 days</td><td class="nw num"><a href="#">open backups »</a></td></tr><tr data-s="warning"><td class="nw"><span class="status" data-s="warning"><span class="g">!</span> warning</span></td><td><a href="#">zine-archive.test</a></td><td>deploy to next failed: sha256 mismatch</td><td class="nw muted d">yesterday</td><td class="nw num"><a href="#">open job #1035 »</a></td></tr></table></section></div></div>
+  <h2 class="sec">Status and environments in site boxes</h2>
+  <div class="sites-a"><article class="box site" data-h="ok"><div class="hd"><a href="#">notebook.test</a><span class="muted">static</span><span class="right"><span class="status" data-s="ok"><span class="g">✓</span> ok</span></span></div><div class="bd"><div class="sb"><a class="thumb" href="#" tabindex="-1"><svg viewBox="0 0 120 80" width="120" height="80" aria-hidden="true"><rect width="120" height="80" fill="#f6f3ea"/><rect width="120" height="9" fill="#3b5b8a"/><rect x="16" y="18" width="88" height="3" fill="#555" opacity=".5"/><rect x="16" y="27" width="70" height="3" fill="#555" opacity=".5"/><rect x="16" y="36" width="52" height="3" fill="#555" opacity=".5"/><rect x="16" y="45" width="88" height="3" fill="#555" opacity=".5"/><rect x="16" y="54" width="70" height="3" fill="#555" opacity=".5"/><rect x="16" y="63" width="52" height="3" fill="#555" opacity=".5"/></svg></a><div class="sbody"><ul class="deps"><li class="dep k-prod"><span class="tag t-prod">prod</span><span class="dc">v2.14.0 <a class="sha" href="#">8e1c0d4</a> <a href="#">visit</a> <span class="muted d">3 days ago</span></span></li><li class="dep k-next"><span class="tag t-next">next</span><span class="dc">main <a class="sha" href="#">5b77e2a</a> <a href="#">visit</a> <span class="muted d">2 hours ago</span></span></li><li class="dep k-preview"><span class="tag t-preview">feat/reading-list</span><span class="dc"><a class="sha" href="#">a3f9c21</a> <span class="status" data-s="running"><span class="g">●</span> deploying</span> <span class="muted d"></span></span></li><li class="dep k-preview"><span class="tag t-preview">fix/footer-links</span><span class="dc"> <a class="sha" href="#">91d0f3e</a> <a href="#">visit</a> <span class="muted d">21 hours ago</span></span></li></ul></div></div></div></article><article class="box site mk" data-h="warning"><div class="hd"><a href="#">zine-archive.test</a><span class="muted">static</span><span class="right"><span class="status" data-s="warning"><span class="g">!</span> warning</span></span></div><div class="bd"><div class="sb"><a class="thumb" href="#" tabindex="-1"><svg viewBox="0 0 120 80" width="120" height="80" aria-hidden="true"><rect width="120" height="80" fill="#fbeee6"/><rect width="120" height="9" fill="#b5532a"/><rect x="16" y="18" width="88" height="3" fill="#555" opacity=".5"/><rect x="16" y="27" width="70" height="3" fill="#555" opacity=".5"/><rect x="16" y="36" width="52" height="3" fill="#555" opacity=".5"/><rect x="16" y="45" width="88" height="3" fill="#555" opacity=".5"/><rect x="16" y="54" width="70" height="3" fill="#555" opacity=".5"/><rect x="16" y="63" width="52" height="3" fill="#555" opacity=".5"/></svg></a><div class="sbody"><ul class="deps"><li class="dep k-prod"><span class="tag t-prod">prod</span><span class="dc">v1.3.2 <a class="sha" href="#">1fe4a90</a> <a href="#">visit</a> <span class="muted d">12 days ago</span></span></li><li class="dep k-next"><span class="tag t-next">next</span><span class="dc">main <a class="sha" href="#">c40b8e1</a> <span class="status" data-s="failed"><span class="g">✗</span> failed</span> <a href="#">job #1035</a> <span class="muted d">yesterday</span></span></li></ul></div></div><div class="alerts-line"><div class="al"><span class="status" data-s="warning"><span class="g">!</span> warning</span> <span>last deploy to next failed: sha256 mismatch</span></div></div></div></article></div>
+  <h2 class="sec">An action on an environment (confirmation page)</h2>
+  <section class="box env act"><div class="envbanner">PROD · production environment of notebook.test</div>
+<div class="hd"><h2>Roll back prod of notebook.test</h2></div>
+<div class="bd"><dl class="kv"><dt>environment</dt><dd class="envname">prod</dd><dt>now serving</dt><dd>v2.14.0 <a class="sha" href="#">8e1c0d4</a> · deployed 3 days ago</dd><dt>roll back to</dt><dd>v2.13.2 <a class="sha" href="#">d2a77f0</a> · kept, 19 days old</dd></dl>
+<p class="muted">The visible site changes immediately. The current release stays on disk and can be restored.</p>
+<form class="confirm"><label>Type the site name to confirm <input type="text" placeholder="notebook.test" size="22"></label> <button type="button">Roll back prod</button> <a href="#">Cancel</a></form></div></section>
+  <h2 class="sec">A job on an environment (job page header)</h2>
+  <section class="box env jobh"><div class="envbanner">PROD · production environment of notebook.test</div>
+<div class="hd"><h2>Job <span class="d">#1034</span></h2><span class="muted">deploy</span><span class="right"><span class="status" data-s="ok"><span class="g">✓</span> ok</span></span></div>
+<div class="bd"><dl class="kv"><dt>site</dt><dd><a href="#">notebook.test</a></dd><dt>environment</dt><dd class="envname">prod</dd><dt>ref</dt><dd>v2.14.0 <a class="sha" href="#">8e1c0d4</a></dd><dt>started</dt><dd>3 days ago, took <span class="d">21 s</span> · trigger ci</dd></dl></div></section>
+</main>
+<script>
+(function () {
+  var root = document.documentElement, q = new URLSearchParams(location.search);
+  ["a6","a7"].forEach(function (k) {
+    var v = q.get(k) || root.dataset[k]; root.dataset[k] = v;
+    var r = document.querySelector('input[name="'+k+'"][value="'+v+'"]'); if (r) r.checked = true;
+  });
+  document.getElementById("ctl").addEventListener("change", function (e) {
+    root.dataset[e.target.name] = e.target.value; q.set(e.target.name, e.target.value);
+    history.replaceState(null, "", "?" + q.toString());
+  });
+})();
+</script>
+</body></html>

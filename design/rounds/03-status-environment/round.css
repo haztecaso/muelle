@@ -1,0 +1,40 @@
+/* Round 3: status language (A6) and environment marking (A7). The controls strip is not part of the design. */
+.ctl { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; align-items: baseline;
+  background: #111; color: #eee; font: 12px/1.4 monospace; padding: .3rem 1rem; }
+.ctl fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: .7rem; align-items: baseline; }
+.ctl legend { float: left; color: #9ad; margin-right: .5rem; }
+.ctl label { white-space: nowrap; cursor: pointer; }
+.sec { font-size: 1em; margin: 1.1rem 0 .45rem; border-bottom: 1px solid var(--rule); }
+.sec.first { margin-top: .2rem; }
+.row2 { margin-bottom: .4rem; }
+
+/* A6: icon + word (a), word with an edge bar (b), both (c) */
+html[data-a6="b"] .status .g { display: none; }
+tr[data-s="running"] { --c: var(--link); }
+tr[data-s="warning"] { --c: var(--warn); }
+tr[data-s="critical"], tr[data-s="failed"] { --c: var(--bad); }
+html[data-a6="b"] .edge tr > :first-child, html[data-a6="c"] .edge tr > :first-child { box-shadow: inset 3px 0 0 var(--c, transparent); }
+html[data-a6="b"] .att tr, html[data-a6="c"] .att tr { box-shadow: inset 3px 0 0 var(--c, transparent); padding-left: .75rem; }
+html[data-a6="b"] .att tr > :first-child, html[data-a6="c"] .att tr > :first-child { box-shadow: none; }
+html[data-a6="a"] .mk { box-shadow: none; }
+
+/* A7: environment marking */
+.envbanner { display: none; }
+.envname { font-weight: 700; }
+/* b: a rule on the environment: prod thick, next thin, preview dashed */
+html[data-a7="b"] .dep.k-prod > .tag { border-left: 4px solid var(--ink); padding-left: .45rem; }
+html[data-a7="b"] .dep.k-next > .tag { border-left: 2px solid var(--ink); padding-left: .45rem; }
+html[data-a7="b"] .dep.k-preview > .tag { border-left: 2px dashed var(--muted); padding-left: .45rem; }
+html[data-a7="b"] .env { border-left: 6px solid var(--ink); }
+/* c: banner on action pages and job headers */
+html[data-a7="c"] .envbanner { display: block; background: var(--ink); color: var(--bg); font-weight: 700; padding: .15rem .55rem; letter-spacing: .03em; }
+
+.confirm { display: flex; flex-wrap: wrap; gap: .5rem .8rem; align-items: baseline; margin-top: .6rem; }
+.confirm input[type=text] { font: inherit; padding: .2rem .4rem; border: 1px solid var(--input); background: var(--bg); color: var(--ink); }
+.act .bd p { margin: .5rem 0 0; }
+.env + .env, .box + .box { margin-top: 0; }
+
+@media (max-width: 760px) {
+  html[data-a6="b"] .jobs-t.edge tr > :first-child, html[data-a6="c"] .jobs-t.edge tr > :first-child { box-shadow: none; }
+  html[data-a6="b"] .jobs-t.edge tr, html[data-a6="c"] .jobs-t.edge tr { box-shadow: inset 3px 0 0 var(--c, transparent); padding-left: .75rem; }
+}

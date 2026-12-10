@@ -1,0 +1,52 @@
+/* Round 1: the three register options (A1) for a list of jobs, plus the controls strip (not part of the design). */
+
+.ctl { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; align-items: baseline;
+  background: #111; color: #eee; font: 12px/1.4 monospace; padding: .3rem 1rem; }
+.ctl fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: .7rem; align-items: baseline; }
+.ctl legend { float: left; color: #9ad; margin-right: .5rem; }
+.ctl label { white-space: nowrap; cursor: pointer; }
+
+.search { display: flex; gap: .4rem; margin-bottom: .6rem; }
+.jobs { list-style: none; margin: 0; padding: 0; }
+.job .id { font-size: 1.1em; }
+.job .when { white-space: nowrap; }
+.pager { display: flex; justify-content: space-between; align-items: center; margin: .8rem 0 0; }
+.colhead { display: none; }
+
+/* a: panel (grey box, no border, rule under the first line) */
+html[data-a1="a"] .job { background: var(--panel); padding: .5rem; margin: .5rem 0; }
+html[data-a1="a"] .jh { display: flex; flex-wrap: wrap; gap: .2rem .8rem; align-items: baseline; border-bottom: 1px solid var(--rule); padding-bottom: .15rem; }
+html[data-a1="a"] .when { margin-left: auto; }
+html[data-a1="a"] .jn { margin-top: .35rem; }
+html[data-a1="a"] .js { margin-top: .35rem; }
+
+/* b: rows (no fill, columns, hairlines) */
+html[data-a1="b"] .colhead, html[data-a1="b"] .job {
+  display: grid; grid-template-columns: 4rem minmax(0, 1.5fr) 9rem minmax(0, 1.6fr) 12.5rem; gap: 0 .8rem;
+  padding: .3rem .2rem; border-bottom: 1px solid var(--rule); align-items: baseline;
+}
+html[data-a1="b"] .colhead { color: var(--muted); border-bottom: 2px solid var(--frame); padding-top: 0; font-size: .85em; text-transform: uppercase; }
+html[data-a1="b"] .jh, html[data-a1="b"] .jn, html[data-a1="b"] .js { display: contents; }
+html[data-a1="b"] .when { text-align: right; }
+html[data-a1="b"] .id { order: 1; }
+html[data-a1="b"] .target { order: 2; }
+html[data-a1="b"] .note { order: 3; }
+html[data-a1="b"] .steps { order: 4; }
+html[data-a1="b"] .when { order: 5; }
+
+/* c: frame (square box, 1px dark border, strip header) */
+html[data-a1="c"] .job { border: 1px solid var(--frame); background: var(--bg); margin: .6rem 0; }
+html[data-a1="c"] .jh { display: flex; flex-wrap: wrap; gap: .2rem .8rem; align-items: baseline; background: var(--strip); border-bottom: 1px solid var(--frame); padding: .2rem .5rem; }
+html[data-a1="c"] .when { margin-left: auto; }
+html[data-a1="c"] .jn { padding: .35rem .5rem 0; }
+html[data-a1="c"] .js { padding: .2rem .5rem .4rem; }
+
+/* narrow screens: every register stacks like a */
+@media (max-width: 720px) {
+  html[data-a1="b"] .colhead { display: none; }
+  html[data-a1="b"] .job { display: block; }
+  html[data-a1="b"] .jh { display: flex; flex-wrap: wrap; gap: .2rem .8rem; align-items: baseline; }
+  html[data-a1="b"] .jn, html[data-a1="b"] .js { display: block; margin-top: .25rem; }
+  html[data-a1="b"] .when { margin-left: auto; }
+  .ctl { position: static; }
+}

@@ -1,0 +1,21 @@
+/* Unified mockup: rules the round pages kept in their own round.css, minus the demo controls. */
+[hidden] { display: none !important; }
+.wide { width: 100%; }
+.sec { font-size: 1em; margin: 1.1rem 0 .45rem; border-bottom: 1px solid var(--rule); }
+.g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; align-items: start; }
+.stack1 { display: grid; gap: .7rem; }
+.st-bad { color: var(--bad); }
+.confirm input[type=text] { max-width: 24rem; }
+.tbl.stack td { vertical-align: middle; }
+.mock { font-size: .85em; padding-top: 0 !important; }
+@media (max-width: 760px) {
+  .g2 { grid-template-columns: minmax(0, 1fr); }
+  .stats { grid-template-columns: repeat(2, 1fr) !important; }
+  .tbl.stack, .tbl.stack tbody, .tbl.stack tr { display: block; }
+  .tbl.stack thead { display: none; }
+  .tbl.stack tr { display: flex; flex-wrap: wrap; gap: .1rem .6rem; padding: .35rem .55rem; border-bottom: 1px solid var(--rule); }
+  .tbl.stack tr:last-child { border-bottom: 0; }
+  .tbl.stack td { display: inline; padding: 0 !important; border: 0; text-align: left; }
+  .tbl.stack td.nw, .tbl.stack td.num, .tbl.stack td.d { white-space: nowrap !important; }
+  .filters input[type=search] { width: 100%; max-width: 100%; }
+}

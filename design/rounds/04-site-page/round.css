@@ -1,0 +1,63 @@
+/* Round 4: navigation inside a site (A8) and overview layout (A9). The controls strip is not part of the design. */
+.ctl { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; align-items: baseline;
+  background: #111; color: #eee; font: 12px/1.4 monospace; padding: .3rem 1rem; }
+.ctl fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: .7rem; align-items: baseline; }
+.ctl legend { float: left; color: #9ad; margin-right: .5rem; }
+.ctl label { white-space: nowrap; cursor: pointer; }
+
+.site { display: none; }
+html[data-site="notebook"] .site[data-site="notebook"], html[data-site="atelier"] .site[data-site="atelier"], html[data-site="gabriela"] .site[data-site="gabriela"] { display: block; }
+.shead { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .8rem; margin-bottom: .6rem; }
+.shead h1 { margin: 0; }
+.shead .right { margin-left: auto; }
+.sb { display: grid; grid-template-columns: minmax(0, 1fr) 100px; gap: .2rem .7rem; align-items: start; }
+.thumb { order: 2; display: block; line-height: 0; border: 1px solid var(--frame); }
+.thumb svg { display: block; width: 100%; height: auto; }
+.ov { display: grid; gap: .7rem; align-content: start; }
+.ov .box { margin: 0; }
+.ov > :empty { display: none; }
+.rest { display: contents; }
+.upd { font-weight: 700; } .u-off { color: var(--muted); font-weight: 400; } .u-on { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.sbody .kv { grid-template-columns: max-content 1fr; gap: .05rem .8rem; }
+
+/* A8: a = tab strip (sr.ht), b = text links (HN), c = list at the side */
+.snav a { color: var(--link); }
+html[data-a8="a"] .snav { display: flex; gap: 0; border-bottom: 1px solid var(--frame); margin-bottom: .7rem; }
+html[data-a8="a"] .snav a { padding: .3rem .9rem; border: 1px solid transparent; border-bottom: 0; margin-bottom: -1px; text-decoration: none; color: var(--ink); }
+html[data-a8="a"] .snav a:hover { background: var(--strip); }
+html[data-a8="a"] .snav a[aria-current] { border-color: var(--frame); background: var(--panel); font-weight: 700; }
+html[data-a8="b"] .snav { display: flex; flex-wrap: wrap; gap: 0 .5rem; margin-bottom: .7rem; }
+html[data-a8="b"] .snav a + a::before { content: "|"; color: var(--muted); margin-right: .5rem; text-decoration: none; display: inline-block; }
+html[data-a8="b"] .snav a[aria-current] { color: var(--ink); font-weight: 700; text-decoration: none; }
+html[data-a8="c"] .layout { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: 0 1rem; align-items: start; }
+html[data-a8="c"] .snav { display: grid; border: 1px solid var(--frame); background: var(--panel); }
+html[data-a8="c"] .snav a { padding: .3rem .6rem; border-top: 1px solid var(--rule); text-decoration: none; color: var(--ink); }
+html[data-a8="c"] .snav a:first-child { border-top: 0; }
+html[data-a8="c"] .snav a:hover { background: var(--strip); }
+html[data-a8="c"] .snav a[aria-current] { font-weight: 700; background: var(--strip); }
+
+/* Overview: facts always in the right-hand column; alerts, main box and jobs in the left column */
+@media (min-width: 761px) {
+  .ov { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
+  .ov > .rest { display: grid; gap: .7rem; align-content: start; grid-column: 1; grid-row: 1; }
+  .ov > .facts { grid-column: 2; grid-row: 1; }
+  .facts .sb { grid-template-columns: 1fr; }
+  .facts .thumb { order: -1; width: 160px; }
+  .facts .sbody .kv { grid-template-columns: 5.5rem 1fr; }
+}
+
+/* mobile: the navigation becomes a stacked list (as sr.ht does), layouts collapse to one column */
+@media (max-width: 760px) {
+  .ctl { position: static; }
+  html[data-a8] .layout { display: block; }
+  html[data-a8="a"] .snav, html[data-a8="c"] .snav { display: grid; border: 1px solid var(--frame); background: var(--panel); margin-bottom: .7rem; }
+  html[data-a8="a"] .snav a { border: 0; border-top: 1px solid var(--rule); margin: 0; padding: .35rem .6rem; }
+  html[data-a8="a"] .snav a:first-child { border-top: 0; }
+  html[data-a8="a"] .snav a[aria-current] { background: var(--strip); }
+  .ov { display: flex; flex-direction: column; }
+  .ov > .rest { display: contents; }
+  .alertb { order: 1; } .facts { order: 2; } .mainb { order: 3; } .jobsb { order: 4; }
+  .jobs-t, .jobs-t tbody, .jobs-t tr { display: block; }
+  .jobs-t tr { padding: .3rem .55rem; border-bottom: 1px solid var(--rule); }
+  .jobs-t td { display: inline; padding: 0 .5rem 0 0; border: 0; white-space: normal; text-align: left; }
+}

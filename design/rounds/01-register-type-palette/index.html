@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en" data-a1="a" data-a2="sansmono" data-a3="white">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Round 1: register, type, palette</title>
+<link rel="stylesheet" href="kit-r1.css">
+<link rel="stylesheet" href="round.css">
+</head>
+<body>
+<form class="ctl" id="ctl">
+  <b>Round 1</b>
+  <fieldset><legend>A1 register</legend>
+    <label><input type="radio" name="a1" value="a"> a panel</label>
+    <label><input type="radio" name="a1" value="b"> b rows</label>
+    <label><input type="radio" name="a1" value="c"> c frame</label></fieldset>
+  <fieldset><legend>A2 type</legend>
+    <label><input type="radio" name="a2" value="mono"> mono everywhere</label>
+    <label><input type="radio" name="a2" value="sansmono"> sans + mono data</label>
+    <label><input type="radio" name="a2" value="sans"> sans, mono for hashes and logs</label></fieldset>
+  <fieldset><legend>A3 palette</legend>
+    <label><input type="radio" name="a3" value="white"> white</label>
+    <label><input type="radio" name="a3" value="grey"> grey ground</label>
+    <label><input type="radio" name="a3" value="dark"> dark</label></fieldset>
+</form>
+
+<header class="topbar"><div class="in">
+  <b>muelle</b>
+  <a href="#">dashboard</a><span class="sep">|</span><a href="#">sites</a><span class="sep">|</span><a href="#" aria-current="page">jobs</a><span class="sep">|</span><a href="#">backups</a><span class="sep">|</span><a href="#">checks</a><span class="sep">|</span><a href="#">alerts (4)</a><span class="sep">|</span><a href="#">audit log</a>
+  <span class="right">operator</span>
+</div></header>
+<div class="crumbs"><div class="in"><a href="#">muelle.example.test</a> / <a href="#">jobs</a></div></div>
+
+<main class="page">
+  <h1>Jobs</h1>
+  <p class="muted" style="margin:.2rem 0 .6rem">87 jobs, newest first. Inventory snapshot generated <time class="d" title="2026-12-10 18:16 UTC">14 minutes ago</time>.</p>
+  <form class="search" onsubmit="return false"><input type="text" placeholder="Search jobs... status:failed site:notebook.test action:backup"><button type="button">Search</button></form>
+
+  <ol class="jobs">
+    <li class="colhead" aria-hidden="true"><span>Id</span><span>Job</span><span>Ref</span><span>Steps</span><span style="text-align:right">When</span></li>
+<li class="job">
+  <div class="jh"><a class="id d" href="#">#1042</a>
+    <span class="target"><b>deploy</b> <a href="#">notebook.test</a> / <a href="#">preview</a> <span class="sha">a3f9c21</span></span>
+    <span class="when"><time class="d" title="2026-12-10 18:29:19 UTC">41 seconds ago</time> <span class="status" data-s="running">● running</span></span></div>
+  <div class="jn muted"><span class="note">feat/reading-list · ci</span></div>
+  <div class="js"><span class="steps"><span class="step" data-s="ok"><i>✓</i> download</span><span class="step" data-s="ok"><i>✓</i> verify</span><span class="step" data-s="running"><i>●</i> extract</span><span class="step" data-s="todo"><i>○</i> switch</span><span class="step" data-s="todo"><i>○</i> prune</span></span></div>
+</li>
+<li class="job">
+  <div class="jh"><a class="id d" href="#">#1041</a>
+    <span class="target"><b>inventory</b> <a href="#">all sites</a></span>
+    <span class="when"><time class="d" title="2026-12-10 18:16 UTC">14 minutes ago</time> <span class="status" data-s="ok">✓ ok</span></span></div>
+  <div class="jn muted"><span class="note">timer</span></div>
+  <div class="js"><span class="steps"><span class="step" data-s="ok"><i>✓</i> collect</span></span></div>
+</li>
+<li class="job">
+  <div class="jh"><a class="id d" href="#">#1040</a>
+    <span class="target"><b>deploy</b> <a href="#">notebook.test</a> / <a href="#">next</a> <span class="sha">5b77e2a</span></span>
+    <span class="when"><time class="d" title="2026-12-10 16:31 UTC">2 hours ago</time> <span class="status" data-s="ok">✓ ok</span></span></div>
+  <div class="jn muted"><span class="note">main · ci</span></div>
+  <div class="js"><span class="steps"><span class="step" data-s="ok"><i>✓</i> download</span><span class="step" data-s="ok"><i>✓</i> verify</span><span class="step" data-s="ok"><i>✓</i> extract</span><span class="step" data-s="ok"><i>✓</i> switch</span><span class="step" data-s="ok"><i>✓</i> prune</span></span></div>
+</li>
+<li class="job">
+  <div class="jh"><a class="id d" href="#">#1039</a>
+    <span class="target"><b>backup</b> <a href="#">atelier-ruiz.test</a></span>
+    <span class="when"><time class="d" title="2026-12-10 13:10 UTC">5 hours ago</time> <span class="status" data-s="ok">✓ ok</span></span></div>
+  <div class="jn muted"><span class="note">timer</span></div>
+  <div class="js"><span class="steps"><span class="step" data-s="ok"><i>✓</i> dump</span><span class="step" data-s="ok"><i>✓</i> files</span><span class="step" data-s="ok"><i>✓</i> archive</span></span></div>
+</li>
+<li class="job">
+  <div class="jh"><a class="id d" href="#">#1038</a>
+    <span class="target"><b>backup</b> <a href="#">kettle-reviews.test</a></span>
+    <span class="when"><time class="d" title="2026-12-10 12:10 UTC">6 hours ago</time> <span class="status" data-s="ok">✓ ok</span></span></div>
+  <div class="jn muted"><span class="note">timer</span></div>
+  <div class="js"><span class="steps"><span class="step" data-s="ok"><i>✓</i> dump</span><span class="step" data-s="ok"><i>✓</i> files</span><span class="step" data-s="ok"><i>✓</i> archive</span></span></div>
+</li>
+<li class="job">
+  <div class="jh"><a class="id d" href="#">#1037</a>
+    <span class="target"><b>backup</b> <a href="#">semana-larga.test</a></span>
+    <span class="when"><time class="d" title="2026-12-10 12/07 12:10 UTC">3 days ago</time> <span class="status" data-s="failed">✗ failed</span></span></div>
+  <div class="jn muted"><span class="note">timer</span></div>
+  <div class="js"><span class="steps"><span class="step" data-s="failed"><i>✗</i> dump</span></span></div>
+</li>
+<li class="job">
+  <div class="jh"><a class="id d" href="#">#1036</a>
+    <span class="target"><b>prune</b> <a href="#">all sites</a></span>
+    <span class="when"><time class="d" title="2026-12-10 03:30 UTC">15 hours ago</time> <span class="status" data-s="ok">✓ ok</span></span></div>
+  <div class="jn muted"><span class="note">timer</span></div>
+  <div class="js"><span class="steps"><span class="step" data-s="ok"><i>✓</i> prune</span></span></div>
+</li>
+<li class="job">
+  <div class="jh"><a class="id d" href="#">#1035</a>
+    <span class="target"><b>deploy</b> <a href="#">zine-archive.test</a> / <a href="#">next</a> <span class="sha">c40b8e1</span></span>
+    <span class="when"><time class="d" title="2026-12-10 12/09 18:02 UTC">yesterday</time> <span class="status" data-s="failed">✗ failed</span></span></div>
+  <div class="jn muted"><span class="note">main · ci</span></div>
+  <div class="js"><span class="steps"><span class="step" data-s="ok"><i>✓</i> download</span><span class="step" data-s="failed"><i>✗</i> verify</span></span></div>
+</li>
+<li class="job">
+  <div class="jh"><a class="id d" href="#">#1034</a>
+    <span class="target"><b>deploy</b> <a href="#">notebook.test</a> / <a href="#">prod</a> <span class="sha">8e1c0d4</span></span>
+    <span class="when"><time class="d" title="2026-12-10 12/07 16:12 UTC">3 days ago</time> <span class="status" data-s="ok">✓ ok</span></span></div>
+  <div class="jn muted"><span class="note">v2.14.0 · ci</span></div>
+  <div class="js"><span class="steps"><span class="step" data-s="ok"><i>✓</i> download</span><span class="step" data-s="ok"><i>✓</i> verify</span><span class="step" data-s="ok"><i>✓</i> extract</span><span class="step" data-s="ok"><i>✓</i> switch</span><span class="step" data-s="ok"><i>✓</i> prune</span></span></div>
+</li>
+<li class="job">
+  <div class="jh"><a class="id d" href="#">#1033</a>
+    <span class="target"><b>rollback</b> <a href="#">zine-archive.test</a> / <a href="#">prod</a> <span class="sha">9a21d7c</span></span>
+    <span class="when"><time class="d" title="2026-12-10 12/05 10:44 UTC">5 days ago</time> <span class="status" data-s="ok">✓ ok</span></span></div>
+  <div class="jn muted"><span class="note">operator</span></div>
+  <div class="js"><span class="steps"><span class="step" data-s="ok"><i>✓</i> switch</span></span></div>
+</li>
+<li class="job">
+  <div class="jh"><a class="id d" href="#">#1032</a>
+    <span class="target"><b>deploy</b> <a href="#">zine-archive.test</a> / <a href="#">prod</a> <span class="sha">1fe4a90</span></span>
+    <span class="when"><time class="d" title="2026-12-10 11/28 09:03 UTC">12 days ago</time> <span class="status" data-s="ok">✓ ok</span></span></div>
+  <div class="jn muted"><span class="note">v1.3.2 · ci</span></div>
+  <div class="js"><span class="steps"><span class="step" data-s="ok"><i>✓</i> download</span><span class="step" data-s="ok"><i>✓</i> verify</span><span class="step" data-s="ok"><i>✓</i> extract</span><span class="step" data-s="ok"><i>✓</i> switch</span><span class="step" data-s="ok"><i>✓</i> prune</span></span></div>
+</li>
+<li class="job">
+  <div class="jh"><a class="id d" href="#">#1031</a>
+    <span class="target"><b>restore</b> <a href="#">kettle-reviews.test</a> <span class="sha">2026-11-28 03:10</span></span>
+    <span class="when"><time class="d" title="2026-12-10 11/28 14:50 UTC">12 days ago</time> <span class="status" data-s="ok">✓ ok</span></span></div>
+  <div class="jn muted"><span class="note">operator</span></div>
+  <div class="js"><span class="steps"><span class="step" data-s="ok"><i>✓</i> safety backup</span><span class="step" data-s="ok"><i>✓</i> files</span><span class="step" data-s="ok"><i>✓</i> database</span><span class="step" data-s="ok"><i>✓</i> checks</span></span></div>
+</li>
+  </ol>
+
+  <div class="pager"><button type="button" disabled>« newer</button><span class="d">1 / 8</span><button type="button">older »</button></div>
+
+  <h2 style="margin-top:2rem">Log of job <a class="d" href="#">#1035</a></h2>
+  <p class="muted" style="margin:.3rem 0">deploy zine-archive.test / next <span class="sha">c40b8e1</span>: <span class="status" data-s="failed">✗ failed</span> yesterday, took 3 s.</p>
+  <div class="log"><table>
+<tr><td><a href="#L1" id="L1">1</a></td><td>18:02:11 job 1035 deploy zine-archive.test next c40b8e1 (branch main, trigger ci)</td></tr>
+<tr><td><a href="#L2" id="L2">2</a></td><td>18:02:11 step download: GET artifact 884213 (zine-archive-site.zip, 48.1 MB)</td></tr>
+<tr><td><a href="#L3" id="L3">3</a></td><td>18:02:13 step download: ok, 48.1 MB in 1.9 s</td></tr>
+<tr><td><a href="#L4" id="L4">4</a></td><td>18:02:13 step verify: sha256 expected 5d1f0c...e8a2 got 91bb7e...03d4</td></tr>
+<tr><td><a href="#L5" id="L5">5</a></td><td class=bad>18:02:13 step verify: failed: artifact sha256 mismatch</td></tr>
+<tr><td><a href="#L6" id="L6">6</a></td><td class=bad>18:02:13 job 1035 failed in 3 s, nothing was changed</td></tr>
+  </table></div>
+</main>
+
+<script>
+(function () {
+  var root = document.documentElement, q = new URLSearchParams(location.search);
+  ["a1","a2","a3"].forEach(function (k) {
+    var v = q.get(k) || root.dataset[k];
+    root.dataset[k] = v;
+    var r = document.querySelector('input[name="'+k+'"][value="'+v+'"]');
+    if (r) r.checked = true;
+  });
+  document.getElementById("ctl").addEventListener("change", function (e) {
+    var k = e.target.name, v = e.target.value;
+    root.dataset[k] = v; q.set(k, v);
+    history.replaceState(null, "", "?" + q.toString());
+  });
+})();
+</script>
+</body></html>
