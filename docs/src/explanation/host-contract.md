@@ -18,6 +18,25 @@ through options. Every change that adds an assumption updates this page.
 - The clock is synchronised: payload timestamps may differ from it by at
   most `maxSkew` seconds.
 
+## WordPress sites
+
+With any `wordpress.sites`:
+
+- muelle enables MariaDB (`services.mysql.enable`) but the host picks its
+  package (`services.mysql.package`, e.g. `pkgs.mariadb`) and settings.
+  Each site's database user authenticates through the unix socket as the
+  site's system user.
+- php-fpm pools run with nixpkgs' default `pkgs.php`.
+- nginx is built with the brotli module, and with `caching.enable` also
+  cache-purge (`services.nginx.additionalModules`), so the host's nginx
+  package must accept them. Cached pages go to `/var/cache/nginx/<appName>`.
+- Each site's database is added to `services.mysqlBackup.databases`; the
+  host enables and configures `services.mysqlBackup` itself.
+- WordPress itself (core, `wp-config.php`, plugins, uploads) lives in the
+  site's `root` and is managed by the operator. muelle does not create
+  `root` nor install WordPress.
+- System users and groups named after each site's `appName` are free.
+
 ## Certificates and DNS
 
 muelle declares no ACME certificates and no DNS records; it only names
@@ -30,6 +49,8 @@ certificates in `useACMEHost`:
   (default: the domain itself).
 - Per static site with a `previewApex`: a cert of the same name covering
   `*.<apex>`, with wildcard DNS for it.
+- Per WordPress site: the cert named by its `acmeHost` (default: its
+  `domain`), with DNS for the domain.
 
 ## The gate
 

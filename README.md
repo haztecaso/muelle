@@ -8,7 +8,8 @@ the artifact, verifies it and flips a symlink. CI never gets shell access and
 never applies NixOS configuration: the NixOS module is the only authority on
 which sites, environments and paths exist.
 
-Status: prototype. Static sites only.
+Status: prototype. Static sites, deployed from CI, and WordPress sites
+(experimental: muelle declares their nginx, php-fpm and MariaDB setup).
 
 **Documentation: <https://haztecaso.github.io/muelle/>**
 

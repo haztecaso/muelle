@@ -6,7 +6,7 @@ Releases not listed need none.
 ## v3.x to v4.0.0
 
 Sites are now declared per kind, each kind under its own namespace
-(`services.muelle.<kind>.sites`); static sites are the only kind so far.
+(`services.muelle.<kind>.sites`): static sites and, new, WordPress sites.
 Renamed with no alias: evaluation fails with a message naming the new
 option until the configuration is updated.
 
@@ -27,6 +27,11 @@ option until the configuration is updated.
 - The config JSON gains `kind` per site. The payload and the action are
   unchanged: workflows need no change.
 - muelle now needs NixOS 26.11 or later.
+- `services.muelle.wordpress.sites` is new and **experimental**: its
+  options may change in minor releases until the stack it runs on (nginx,
+  php-fpm, MariaDB) is split into reusable components. See
+  [WordPress sites](wordpress.md), including how to move a site from a
+  module of your own.
 - What muelle expects from the host is now written down in
   [Host contract](../explanation/host-contract.md).
 
