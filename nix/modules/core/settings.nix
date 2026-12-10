@@ -9,7 +9,6 @@
 let
   inherit (lib) mkOption mkIf types;
   cfg = config.services.muelle;
-  deployable = lib.filterAttrs (_: e: lib.elem "deploy" e.capabilities) cfg.registry;
 
   # admin CLI: runs as muelle (like the worker) with the module's config
   cli = pkgs.writeShellScriptBin "muelle" ''
@@ -41,16 +40,34 @@ in
         max_artifact_bytes = cfg.maxArtifactBytes;
         max_extracted_bytes = cfg.maxExtractedBytes;
         max_artifact_files = cfg.maxArtifactFiles;
-        # sites deployed from CI, of every kind
-        sites = lib.mapAttrs (_: e: {
-          inherit (e) kind;
-          inherit (e.ci) envs repo;
-          prod_url = e.prodUrl;
-          public_apex = e.ci.publicApex;
-          preview_ttl_days = e.ci.previewTtlDays;
-          prod_branches = e.ci.prodBranches;
-          artifact_url_prefix = "${cfg.artifactUrlBase}/${e.ci.repo}/";
-        }) deployable;
+        # every site of the registry; kinds add their own fields through `settings`
+        sites = lib.mapAttrs (
+          name: e:
+          {
+            inherit (e) kind domain capabilities;
+            prod_url = e.prodUrl;
+            deploy =
+              if e.ci == null then
+                null
+              else
+                {
+                  inherit (e.ci) envs repo;
+                  public_apex = e.ci.publicApex;
+                  preview_ttl_days = e.ci.previewTtlDays;
+                  prod_branches = e.ci.prodBranches;
+                  artifact_url_prefix = "${cfg.artifactUrlBase}/${e.ci.repo}/";
+                };
+            helper =
+              if e.helper == null then
+                null
+              else
+                {
+                  inherit (e.helper) user;
+                  socket = "${cfg.siteHelper.socketDir}/${name}.sock";
+                };
+          }
+          // e.settings
+        ) cfg.registry;
       };
       description = "Contents of the config JSON, generated from the options.";
     };

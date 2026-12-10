@@ -265,21 +265,30 @@ let
           kind = "static";
           domain = "demo.test";
           prodUrl = "https://demo.test";
-          capabilities = [ "deploy" ];
+          capabilities = [
+            "deploy"
+            "inventory"
+          ];
           repo = "owner/demo";
         };
         prodonly = {
           kind = "static";
           domain = null;
           prodUrl = "https://prodonly.test";
-          capabilities = [ "deploy" ];
+          capabilities = [
+            "deploy"
+            "inventory"
+          ];
           repo = "owner/prodonly";
         };
         pub = {
           kind = "static";
           domain = "pub.test";
           prodUrl = "https://pub.test";
-          capabilities = [ "deploy" ];
+          capabilities = [
+            "deploy"
+            "inventory"
+          ];
           repo = "owner/pub";
         };
       };
@@ -313,6 +322,7 @@ let
             "pub"
           ];
           settings = [
+            "blog"
             "demo"
             "prodonly"
             "pub"
@@ -349,7 +359,9 @@ let
               prodUrl
               capabilities
               ci
+              settings
               ;
+            helperUser = e.helper.user;
           }) (lib.filterAttrs (_: e: e.kind == "wordpress") c.services.muelle.registry);
           settings = lib.attrNames c.services.muelle.settings.sites;
           hooks = lib.attrNames c.services.webhook.hooksTemplated;
@@ -362,6 +374,11 @@ let
               prodUrl = "https://www.blog.test";
               capabilities = [ "inventory" ];
               ci = null;
+              settings = {
+                root = "/var/www/wordpress/www.blog.test";
+                app_name = "wpblog";
+              };
+              helperUser = "wpblog";
             };
             shop = {
               kind = "wordpress";
@@ -369,12 +386,19 @@ let
               prodUrl = "https://shop.test";
               capabilities = [ "inventory" ];
               ci = null;
+              settings = {
+                root = "/var/www/wordpress/shop.test";
+                app_name = "wpstore";
+              };
+              helperUser = "wpstore";
             };
           };
           settings = [
+            "blog"
             "demo"
             "prodonly"
             "pub"
+            "shop"
           ];
           hooks = [
             "demo"
@@ -540,42 +564,83 @@ let
       expected = {
         demo = {
           kind = "static";
-          repo = "owner/demo";
-          envs = [
-            "prod"
-            "next"
-            "preview"
-          ];
+          domain = "demo.test";
           prod_url = "https://demo.test";
-          public_apex = null;
-          preview_ttl_days = 30;
-          prod_branches = [ "main" ];
-          artifact_url_prefix = "https://api.github.com/repos/owner/demo/";
+          capabilities = [
+            "deploy"
+            "inventory"
+          ];
+          deploy = {
+            repo = "owner/demo";
+            envs = [
+              "prod"
+              "next"
+              "preview"
+            ];
+            public_apex = null;
+            preview_ttl_days = 30;
+            prod_branches = [ "main" ];
+            artifact_url_prefix = "https://api.github.com/repos/owner/demo/";
+          };
+          helper = null;
         };
         prodonly = {
           kind = "static";
-          repo = "owner/prodonly";
-          envs = [ "prod" ];
+          domain = null;
           prod_url = "https://prodonly.test";
-          public_apex = null;
-          preview_ttl_days = 30;
-          prod_branches = null;
-          artifact_url_prefix = "https://api.github.com/repos/owner/prodonly/";
+          capabilities = [
+            "deploy"
+            "inventory"
+          ];
+          deploy = {
+            repo = "owner/prodonly";
+            envs = [ "prod" ];
+            public_apex = null;
+            preview_ttl_days = 30;
+            prod_branches = null;
+            artifact_url_prefix = "https://api.github.com/repos/owner/prodonly/";
+          };
+          helper = null;
         };
         pub = {
           kind = "static";
-          repo = "owner/pub";
-          envs = [
-            "prod"
-            "next"
-            "preview"
-          ];
+          domain = "pub.test";
           prod_url = "https://pub.test";
-          public_apex = "pub.test";
-          preview_ttl_days = 30;
-          prod_branches = [ "main" ];
-          artifact_url_prefix = "https://api.github.com/repos/owner/pub/";
+          capabilities = [
+            "deploy"
+            "inventory"
+          ];
+          deploy = {
+            repo = "owner/pub";
+            envs = [
+              "prod"
+              "next"
+              "preview"
+            ];
+            public_apex = "pub.test";
+            preview_ttl_days = 30;
+            prod_branches = [ "main" ];
+            artifact_url_prefix = "https://api.github.com/repos/owner/pub/";
+          };
+          helper = null;
         };
+      };
+    };
+
+    testWordpressSettings = {
+      expr = (eval wordpress).services.muelle.settings.sites.shop;
+      expected = {
+        kind = "wordpress";
+        domain = "shop.test";
+        prod_url = "https://shop.test";
+        capabilities = [ "inventory" ];
+        deploy = null;
+        helper = {
+          user = "wpstore";
+          socket = "/run/muelle/site/shop.sock";
+        };
+        root = "/var/www/wordpress/shop.test";
+        app_name = "wpstore";
       };
     };
 
@@ -947,5 +1012,7 @@ in
 {
   failures = lib.runTests tests;
   # for checks.config-parity
-  settings = (pkgs.formats.json { }).generate "muelle-config.json" default.services.muelle.settings;
+  settings =
+    (pkgs.formats.json { }).generate "muelle-config.json"
+      (eval wordpress).services.muelle.settings;
 }
