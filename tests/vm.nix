@@ -18,7 +18,16 @@
         ];
         certs."demo.test".extraDomainNames = [ "*.demo.test" ];
         certs."pub.test".extraDomainNames = [ "*.pub.test" ];
+        certs."wp.test" = { };
       };
+      # MariaDB and php-fpm next to nginx
+      virtualisation.memorySize = 2048;
+      # the host picks the MariaDB package (see the host contract)
+      services.mysql.package = pkgs.mariadb;
+      # WordPress core, unconfigured: enough to run PHP through the pool
+      systemd.tmpfiles.rules = [
+        "C+ /var/www/wordpress/wp.test - - - - ${pkgs.wordpress}/share/wordpress"
+      ];
       users.users.nginx.extraGroups = [ "acme" ];
       # muelle-client (python) resolves and verifies TLS like on a runner
       networking.hosts."127.0.0.1" = [ "muelle.test" ];
@@ -100,6 +109,10 @@
           secretFile = "/etc/muelle-prodonly";
           prodUrl = "https://prodonly.test";
           envs = [ "prod" ];
+        };
+        wordpress.sites.blog = {
+          domain = "wp.test";
+          caching.enable = true;
         };
       };
     };
@@ -271,6 +284,28 @@
         assert {e["url"] for e in idx["entries"] if e["site"] == "pub"} == {"https://next.pub.test", url}, idx
 
     # webhook answers an HMAC mismatch with 500 "Error occurred while evaluating hook rules."
+    with subtest("wordpress site"):
+        machine.wait_for_unit("phpfpm-wpwp.service")
+        machine.wait_for_unit("mysql.service")
+        wp = "curl -sk --resolve wp.test:443:127.0.0.1"
+        # PHP runs through the pool: without wp-config.php, WordPress offers its setup
+        machine.succeed(f"{wp} -o /tmp/wp -w '%{{http_code}}' https://wp.test/wp-admin/setup-config.php | grep 200")
+        machine.succeed("grep -i wordpress /tmp/wp")
+        # page cache in front of PHP, bypassed for wp-admin
+        machine.succeed(f"{wp} -D - -o /dev/null https://wp.test/wp-admin/setup-config.php | grep -i 'X-FastCGI-Cache: BYPASS'")
+        # deny rules
+        machine.succeed(f"{wp} -o /dev/null -w '%{{http_code}}' https://wp.test/readme.html | grep 403")
+        # without wp-config.php, / redirects: cached like any page, then purged
+        # from the host itself
+        cache = f"{wp} -s -o /dev/null -D - https://wp.test/ | grep -i x-fastcgi-cache"
+        machine.succeed(f"{cache} | grep -i miss")
+        machine.succeed(f"{cache} | grep -i hit")
+        machine.succeed(f"{wp} -o /dev/null -w '%{{http_code}}' https://wp.test/purge/ | grep 200")
+        machine.succeed(f"{cache} | grep -i miss")
+        # database and user, authenticated through the unix socket as the site user
+        machine.succeed("runuser -u wpwp -- mysql -N -e 'select 1' wpwp")
+        machine.fail("runuser -u nobody -- mysql -N -e 'select 1' wpwp")
+
     with subtest("bad signature is rejected"):
         _, r = post("demo", {"action": "deploy", "env": "prod"}, "wrong", expect_code=500)
         assert "hook rules" in r, r

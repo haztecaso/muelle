@@ -50,6 +50,22 @@ let
     }).config;
 
   default = eval { };
+
+  wordpress = {
+    # the host picks the MariaDB package
+    services.mysql.package = pkgs.mariadb;
+    services.muelle.wordpress.sites = {
+      blog.domain = "www.blog.test";
+      shop = {
+        domain = "shop.test";
+        appName = "wpstore";
+        maxUploadMB = 400;
+        caching.enable = true;
+        caching.excludeRedirects = true;
+        headers.X-Content-Type-Options = "nosniff";
+      };
+    };
+  };
   vhosts = c: c.services.nginx.virtualHosts;
 
   failedAssertions =
@@ -318,6 +334,204 @@ let
           ];
         };
       };
+
+    # WordPress sites: registered, but not deployed from CI
+    testWordpressRegistry =
+      let
+        c = eval wordpress;
+      in
+      {
+        expr = {
+          registry = lib.mapAttrs (_: e: {
+            inherit (e)
+              kind
+              domain
+              prodUrl
+              capabilities
+              ci
+              ;
+          }) (lib.filterAttrs (_: e: e.kind == "wordpress") c.services.muelle.registry);
+          settings = lib.attrNames c.services.muelle.settings.sites;
+          hooks = lib.attrNames c.services.webhook.hooksTemplated;
+        };
+        expected = {
+          registry = {
+            blog = {
+              kind = "wordpress";
+              domain = "www.blog.test";
+              prodUrl = "https://www.blog.test";
+              capabilities = [ "inventory" ];
+              ci = null;
+            };
+            shop = {
+              kind = "wordpress";
+              domain = "shop.test";
+              prodUrl = "https://shop.test";
+              capabilities = [ "inventory" ];
+              ci = null;
+            };
+          };
+          settings = [
+            "demo"
+            "prodonly"
+            "pub"
+          ];
+          hooks = [
+            "demo"
+            "prodonly"
+            "pub"
+          ];
+        };
+      };
+    testWordpressDefaults = {
+      expr = lib.mapAttrs (_: s: {
+        inherit (s)
+          appName
+          root
+          acmeHost
+          errorLogFile
+          ;
+      }) (eval wordpress).services.muelle.wordpress.sites;
+      expected = {
+        blog = {
+          appName = "wpblog";
+          root = "/var/www/wordpress/www.blog.test";
+          acmeHost = "www.blog.test";
+          errorLogFile = "/var/log/nginx/wpblog-error.log";
+        };
+        shop = {
+          appName = "wpstore";
+          root = "/var/www/wordpress/shop.test";
+          acmeHost = "shop.test";
+          errorLogFile = "/var/log/nginx/wpstore-error.log";
+        };
+      };
+    };
+    testWordpressVhost =
+      let
+        c = eval wordpress;
+        v = vhosts c;
+        has = name: lib.hasInfix name;
+      in
+      {
+        expr = {
+          blog = {
+            inherit (v."www.blog.test") root useACMEHost forceSSL;
+            body = has "client_max_body_size 50M;" v."www.blog.test".extraConfig;
+            cache = has "skip_cache" v."www.blog.test".extraConfig;
+            # parity with the module it was ported from: no muelle headers
+            hsts = has "Strict-Transport-Security" v."www.blog.test".extraConfig;
+            php = has "fastcgi_pass php-wpblog;" v."www.blog.test".locations."~ .php$".extraConfig;
+          };
+          shop = {
+            body = has "client_max_body_size 400M;" v."shop.test".extraConfig;
+            header = has ''add_header X-Content-Type-Options "nosniff" always;'' v."shop.test".extraConfig;
+            cache = has "fastcgi_cache_valid 200 30d;" v."shop.test".locations."~ .php$".extraConfig;
+            purge = lib.attrNames (lib.filterAttrs (n: _: lib.hasInfix "purge" n) v."shop.test".locations);
+          };
+          upstream = lib.attrNames c.services.nginx.upstreams."php-wpblog".servers;
+          cachePath = has "keys_zone=wpstore:100m" c.services.nginx.appendHttpConfig;
+          modules = map lib.getName c.services.nginx.additionalModules;
+        };
+        expected = {
+          blog = {
+            root = "/var/www/wordpress/www.blog.test";
+            useACMEHost = "www.blog.test";
+            forceSSL = true;
+            body = true;
+            cache = false;
+            hsts = false;
+            php = true;
+          };
+          shop = {
+            body = true;
+            header = true;
+            cache = true;
+            purge = [
+              "/purgeall"
+              "~ /purge(/.*)"
+            ];
+          };
+          upstream = [ "unix:/run/phpfpm/wpblog.sock" ];
+          cachePath = true;
+          modules = [
+            "brotli"
+            "cache-purge"
+            "brotli"
+          ];
+        };
+      };
+    testWordpressStack =
+      let
+        c = eval wordpress;
+        pool = c.services.phpfpm.pools.wpstore;
+      in
+      {
+        expr = {
+          pool = {
+            inherit (pool) user;
+            owner = pool.settings."listen.owner";
+            upload = pool.phpOptions.upload_max_filesize;
+          };
+          users = {
+            inherit (c.users.users.wpstore) isSystemUser home group;
+            groupExists = c.users.groups ? wpstore;
+          };
+          databases = c.services.mysql.ensureDatabases;
+          dbUsers = map (u: u.name) c.services.mysql.ensureUsers;
+          mysql = c.services.mysql.enable;
+          backup = c.services.mysqlBackup.databases;
+          wpCli = lib.any (p: (p.pname or "") == "wp-cli") c.environment.systemPackages;
+        };
+        expected = {
+          pool = {
+            user = "wpstore";
+            owner = "nginx";
+            upload = "400M";
+          };
+          users = {
+            isSystemUser = true;
+            home = "/var/www/wordpress/shop.test";
+            group = "wpstore";
+            groupExists = true;
+          };
+          databases = [
+            "wpblog"
+            "wpstore"
+          ];
+          dbUsers = [
+            "wpblog"
+            "wpstore"
+          ];
+          mysql = true;
+          backup = [
+            "wpblog"
+            "wpstore"
+          ];
+          wpCli = true;
+        };
+      };
+    testWordpressAssertions = {
+      expr = failedAssertions {
+        services.mysql.package = pkgs.mariadb;
+        services.muelle.wordpress.sites = {
+          # clashes with the static site of the same name
+          demo.domain = "other.test";
+          a = {
+            domain = "a.test";
+            appName = "wpsame";
+          };
+          b = {
+            domain = "b.test";
+            appName = "wpsame";
+          };
+        };
+      };
+      expected = [
+        "services.muelle: site demo is declared more than once (services.muelle.wordpress.sites.demo, services.muelle.static.sites.demo); site names are unique across kinds"
+        "services.muelle.wordpress.sites: two sites share the same appName"
+      ];
+    };
 
     testSettings = {
       expr = default.services.muelle.settings.sites;
