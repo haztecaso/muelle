@@ -1,0 +1,81 @@
+# WordPress sites
+
+> **Experimental.** `services.muelle.wordpress.sites` may change in minor
+> releases until the stack it runs on (nginx, php-fpm, MariaDB) is split
+> into reusable components. Changes are listed in the
+> [Upgrade notes](upgrading.md).
+
+WordPress sites are not deployed from CI. muelle declares where each one
+runs; WordPress itself lives in the site's `root` and is managed from
+wp-admin or with wp-cli, which muelle installs.
+
+```nix
+{ pkgs, ... }:
+{
+  services.mysql.package = pkgs.mariadb;   # the host picks MariaDB
+  services.mysqlBackup.enable = true;      # optional: muelle adds each database
+
+  services.muelle.wordpress.sites.blog = {
+    domain = "blog.example.org";   # nginx vhost, HTTPS only
+    # acmeHost = "example.org";    # default: domain
+    # appName = "wpblog";          # default: "wp" + second-to-last label of domain
+    # root = "/var/www/wordpress/blog.example.org";   # default
+    maxUploadMB = 200;             # nginx and PHP upload limit (default 50)
+    caching.enable = true;         # nginx FastCGI page cache
+  };
+}
+```
+
+## What muelle declares per site
+
+- A system user and group named `appName`, with `root` as home. It runs the
+  site's php-fpm pool (`phpfpm-<appName>.service`) and owns its database.
+- A MariaDB database and user named `appName`. The user authenticates
+  through the unix socket as the system user, so `wp-config.php` needs no
+  password: `DB_NAME` and `DB_USER` are `appName`, `DB_PASSWORD` is empty
+  and `DB_HOST` is `localhost:/run/mysqld/mysqld.sock`.
+- The database in `services.mysqlBackup.databases`.
+- The nginx vhost at `domain`: PHP through the pool, `try_files` for
+  permalinks, gzip and brotli, denied access to `wp-config.php`,
+  `readme.html`, `license.txt`, PHP files under `uploads/` and backup files,
+  long expiry for static assets, and WebP/AVIF variants from
+  `wp-content/uploads-webpc/` when the browser accepts them (written by the
+  Converter for Media plugin). Logs go to
+  `/var/log/nginx/<logFilePrefix>-{error,access}.log` (default prefix:
+  `appName`).
+
+With `caching.enable`, nginx caches PHP responses for `caching.time`
+(default 30 days), except POST requests, requests with a query string,
+wp-admin, feeds, sitemaps and logged-in users or commenters. Responses
+carry `X-FastCGI-Cache` (`HIT`, `MISS`, `BYPASS`). A plugin such as Nginx
+Helper purges it through `/purge/<path>` and `/purgeall`, which only answer
+requests from the host itself.
+
+Unlike other vhosts muelle declares, WordPress vhosts do not send
+`services.muelle.headers`, whose `X-Frame-Options: DENY` breaks wp-admin.
+Add headers per site with `headers` (`name = value`).
+
+## Installing WordPress
+
+muelle does not create `root` nor install WordPress. As root, for a new
+site:
+
+```sh
+install -d -o wpblog -g wpblog /var/www/wordpress/blog.example.org
+cd /var/www/wordpress/blog.example.org
+sudo -u wpblog wp core download
+sudo -u wpblog wp config create --dbname=wpblog --dbuser=wpblog \
+  --dbhost=localhost:/run/mysqld/mysqld.sock --skip-check
+```
+
+then open `https://blog.example.org/` to finish the setup.
+
+## Moving a site from a module of your own
+
+Keep the names the site already has, so the user, database, pool and
+logs stay the same: set `appName` (and `root`, `logFilePrefix`) to the
+values your module used. Site names are unique across kinds, so a
+WordPress site cannot share its attribute name with a static site. Build
+the system before and after and compare the generated
+`/etc/nginx/nginx.conf`, the `phpfpm-*` units and the MariaDB setup before
+switching.

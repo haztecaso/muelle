@@ -4,6 +4,8 @@
 #            webhook and prune units, CI options of deployed sites
 #   nginx/   the muelle domain vhost (hooks, status, listing), shared headers
 #   static/  static sites (static.sites): prod, next/preview and apex vhosts
+#   wordpress/ WordPress sites (wordpress.sites, experimental): vhost,
+#            php-fpm pool, MariaDB database and user
 #
 # Each kind declares its sites under services.muelle.<kind>.sites and adds
 # them to the registry; core reads only the registry.
@@ -20,6 +22,7 @@ in
     ./core
     ./nginx
     ./static
+    ./wordpress
     # v4.0.0: no aliases, evaluation fails with these messages
     (lib.mkRemovedOptionModule [ "services" "muelle" "sites" ] ''
       Sites are declared per kind since muelle 4.0.0: move them to

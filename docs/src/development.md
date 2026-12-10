@@ -23,6 +23,10 @@ site.
 - `nginx/`: the `domain` vhost and what every vhost shares (headers, gate).
 - `static/`: `services.muelle.static.sites`, with the prod, preview and apex
   vhosts of static sites.
+- `wordpress/`: `services.muelle.wordpress.sites` (experimental), with the
+  vhost (`vhost.nix`), php-fpm pool (`php.nix`) and MariaDB database and
+  user (`db.nix`) of each WordPress site. Keep PHP and MariaDB logic apart
+  from WordPress-specific rules, so they can become reusable components.
 
 A new kind gets its own directory and namespace
 (`services.muelle.<kind>.sites`), imports `core/ci.nix` into its site

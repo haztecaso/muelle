@@ -8,7 +8,8 @@ fetches the artifact, verifies it and flips a symlink. CI never gets shell
 access and never applies NixOS configuration: the NixOS module is the only
 authority on which sites, environments and paths exist.
 
-Status: prototype. Static sites only.
+Status: prototype. Static sites, deployed from CI, and WordPress sites
+(experimental: muelle declares their nginx, php-fpm and MariaDB setup).
 
 ```mermaid
 sequenceDiagram
@@ -49,5 +50,5 @@ sequenceDiagram
 ## Not yet
 
 - Uploading the artifact in the request body (fallback when the token cannot fetch it).
-- Node/JVM apps, WordPress.
+- Node/JVM apps.
 - Marking GitHub deployments inactive on teardown.

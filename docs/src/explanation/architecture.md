@@ -58,8 +58,9 @@ standard library, so the action runs it straight from the checkout.
 ## Kinds and the registry
 
 Each kind of site has its own option namespace and module:
-`services.muelle.static.sites` in `nix/modules/static/`, and later kinds
-beside it. A kind declares only the options that make sense for it, so a
+`services.muelle.static.sites` in `nix/modules/static/` and
+`services.muelle.wordpress.sites` in `nix/modules/wordpress/`, with later
+kinds beside them. A kind declares only the options that make sense for it, so a
 static site never carries options of another kind.
 
 Every kind adds its sites to an internal, read-only registry
@@ -67,7 +68,9 @@ Every kind adds its sites to an internal, read-only registry
 and, for sites deployed from CI, their CI options (`nix/modules/core/ci.nix`).
 Core reads only the registry: one webhook hook, one `LoadCredential` and one
 directory per site with the `deploy` capability, and the config JSON read by
-the Python side, which carries the site's `kind`. Site names and prod
+the Python side, which carries the site's `kind`. WordPress sites have
+the `inventory` capability instead of `deploy`: they get no hook and stay
+out of the config JSON until the site helper reads them. Site names and prod
 domains are unique across kinds.
 
 ## Credentials

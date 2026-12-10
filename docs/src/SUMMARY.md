@@ -11,6 +11,7 @@
 
 - [Environments and URLs](guides/environments.md)
 - [Gating previews](guides/previews.md)
+- [WordPress sites](guides/wordpress.md)
 - [Following deploys in the listing](guides/listing.md)
 - [Operating the host](guides/operating.md)
 - [Migrating an existing site](guides/migrating.md)

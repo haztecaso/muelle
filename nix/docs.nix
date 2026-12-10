@@ -15,7 +15,7 @@ let
         ./modules
         {
           nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
-          system.stateVersion = "26.05";
+          system.stateVersion = "26.11";
         }
       ];
     }).options.services.muelle;
@@ -69,7 +69,7 @@ pkgs.stdenvNoCC.mkDerivation {
       echo "# NixOS options"
       echo
       echo "Generated from the module in [\`nix/modules\`](https://github.com/haztecaso/muelle/tree/main/nix/modules)."
-      echo "Every option is under \`services.muelle\`; sites are declared per kind, static sites under \`services.muelle.static.sites.<name>\`."
+      echo "Every option is under \`services.muelle\`; sites are declared per kind, under \`services.muelle.static.sites.<name>\` and \`services.muelle.wordpress.sites.<name>\`."
       echo
       cat ${optionsDoc.optionsCommonMark}
     } > docs/src/reference/options.md

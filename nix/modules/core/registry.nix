@@ -33,11 +33,18 @@ let
         description = "Public URL of the prod environment.";
       };
       capabilities = mkOption {
-        type = types.listOf (types.enum [ "deploy" ]);
+        type = types.listOf (
+          types.enum [
+            "deploy"
+            "inventory"
+          ]
+        );
         default = [ ];
         description = ''
           What muelle does for the site. `deploy`: builds arrive from CI
-          through `/hooks/<name>` (needs `ci` and `prodUrl`).
+          through `/hooks/<name>` (needs `ci` and `prodUrl`). `inventory`:
+          muelle can report what is installed in the site (WordPress core,
+          plugins, themes); served by the site helper, not yet available.
         '';
       };
       ci = mkOption {
