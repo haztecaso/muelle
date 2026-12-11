@@ -6,7 +6,7 @@ the jobs of every env still building or deploying, and recent failures.
 """
 
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 from html import escape
 from pathlib import Path
@@ -15,7 +15,7 @@ from typing import Any, TypedDict
 
 from . import protocol
 from .config import Config
-from .state import utc_now, write_atomic, write_json_atomic
+from .state import State, utc_now, write_atomic, write_json_atomic
 
 
 class Entry(TypedDict):
@@ -111,10 +111,22 @@ def _job(job: dict[str, Any], repo: str, prod: str) -> Job:
     )
 
 
-def collect_jobs(config: Config, now: datetime) -> list[Job]:
+type Settled = Mapping[str, tuple[State, str]]
+
+
+def _with_settled(config: Config, settled: Settled) -> list[dict[str, Any]]:
+    """The jobs on disk, with the jobs of SETTLED (id to final state and message) as if already finished."""
+    jobs = {str(j["id"]): j for j in config.state.jobs()}
+    for id, (state, message) in settled.items():
+        jobs[id] = {**config.state.read_job(id), **jobs.get(id, {}), "id": id, "state": state, "message": message}
+        jobs[id]["updated"] = utc_now()
+    return list(jobs.values())
+
+
+def collect_jobs(config: Config, now: datetime, settled: Settled | None = None) -> list[Job]:
     """Per key, the newest job if it is still pending or failed recently: grouped by site, newest first."""
     jobs: list[Job] = []
-    for job in latest_jobs(config.state.jobs()).values():
+    for job in latest_jobs(_with_settled(config, settled or {})).values():
         name = str(job.get("site", ""))
         site = config.deployable.get(name)
         if site is None or job.get("action") not in SHOWN_ACTIONS:
@@ -304,12 +316,15 @@ def render(entries: list[Entry], generated: str, jobs: list[Job] | None = None) 
 """)
 
 
-def write(config: Config) -> None:
+def write(config: Config, settled: Settled | None = None) -> None:
+    """Rewrites the listing. SETTLED jobs (id to final state and message) are shown as finished: the
+    worker refreshes the listing *before* it writes the status clients poll, so that a final status
+    means the listing already shows the result."""
     out: Path = config.state_dir / "index"
     out.mkdir(parents=True, exist_ok=True)
     with config.state.lock("index"):
         entries = collect(config)
-        jobs = collect_jobs(config, datetime.now(UTC))
+        jobs = collect_jobs(config, datetime.now(UTC), settled)
         generated = utc_now()
         write_json_atomic(out / "index.json", {"generated": generated, "entries": entries, "jobs": jobs})
         write_atomic(out / "index.html", render(entries, generated, jobs))

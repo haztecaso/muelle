@@ -274,3 +274,53 @@ def test_listing_shows_failed_job(config: Config, artifacts: FakeArtifacts) -> N
     config.state.write_job(id, site="demo", action="deploy", env="next", branch="main", sha=SHA1)
     assert worker.run(config, id, fetch=artifacts) == 1
     assert listed(config) == [("failure", "failed: sha256 mismatch")]
+
+
+def _final_listing(config: Config, monkeypatch: pytest.MonkeyPatch, id: str) -> list[tuple[str, list[tuple[str, str]]]]:
+    """For each listing refresh of job ID: its status on disk at that moment, and the jobs the listing shows."""
+    from muelle import index
+
+    seen: list[tuple[str, list[tuple[str, str]]]] = []
+    write = index.write
+
+    def spy(config: Config, settled: index.Settled | None = None) -> None:
+        write(config, settled)
+        path = config.state_dir / "status" / f"{id}.json"
+        on_disk = json.loads(path.read_text())["state"] if path.exists() else "none"
+        seen.append((on_disk, listed(config)))
+
+    monkeypatch.setattr(index, "write", spy)
+    return seen
+
+
+def test_success_is_written_after_the_listing_shows_the_result(
+    config: Config, artifacts: FakeArtifacts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url, digest = artifacts.add("order.zip", make_zip({"index.html": "x"}))
+    payload = protocol.deploy_payload(
+        id="", site="demo", env="next", branch="main", sha=SHA1, sha256=digest, artifact_url=url, token="", ts=0
+    )
+    id = spool(config, payload)
+    config.state.write_job(id, site="demo", action="deploy", env="next", branch="main", sha=SHA1)
+    config.state.write_status(id, "queued", "queued")
+    seen = _final_listing(config, monkeypatch, id)
+    assert worker.run(config, id, fetch=artifacts) == 0
+    # the last refresh happens while the status is still pending, and already lists no job
+    assert seen[-1] == ("in_progress", [])
+    assert status(config, id)["state"] == "success"
+
+
+def test_failure_is_written_after_the_listing_shows_it(
+    config: Config, artifacts: FakeArtifacts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url, _ = artifacts.add("bad.zip", b"junk")
+    payload = protocol.deploy_payload(
+        id="", site="demo", env="next", branch="main", sha=SHA1, sha256="0" * 64, artifact_url=url, token="", ts=0
+    )
+    id = spool(config, payload)
+    config.state.write_job(id, site="demo", action="deploy", env="next", branch="main", sha=SHA1)
+    config.state.write_status(id, "queued", "queued")
+    seen = _final_listing(config, monkeypatch, id)
+    assert worker.run(config, id, fetch=artifacts) == 1
+    assert seen[-1] == ("in_progress", [("failure", "failed: sha256 mismatch")])
+    assert status(config, id)["state"] == "failure"
