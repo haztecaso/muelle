@@ -370,7 +370,8 @@ in
         environment.BORG_BASE_DIR = "/var/lib/muelle-backup";
         serviceConfig = {
           ExecStart = step "store";
-          ExecStopPost = "${pkgs.util-linux}/bin/umount -l ${scratch}/%i/mnt";
+          # `-`: already unmounted is fine
+          ExecStopPost = "-${pkgs.util-linux}/bin/umount -l ${scratch}/%i/mnt";
           User = storeUser;
           Group = storeUser;
           LoadCredential = credentials;

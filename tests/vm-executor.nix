@@ -242,6 +242,7 @@ in
         ext = json.loads(main.succeed(f"muelle preview extend {label} 1h"))
         assert ext["remaining"] > 3000, ext
         main.succeed(f"muelle preview stop {label}")
+        agent.succeed("test -z \"$(systemctl list-units --state=failed 'muelle-preview*' --no-legend)\"")
         agent.fail(f"test -e /var/lib/muelle-preview/{label}")
         agent.fail("mount | grep muelle-preview")
         main.succeed(f"{curl} -o /dev/null -w '%{{http_code}}' https://{host}/ | grep -E '404|502|503'")
@@ -252,6 +253,7 @@ in
         time.sleep(62)
         agent.succeed("systemctl start muelle-preview-sweep.service")
         agent.fail(f"test -e /var/lib/muelle-preview/{short}")
+        agent.succeed("test -z \"$(systemctl list-units --state=failed 'muelle-preview*' --no-legend)\"")
         agent.fail("mount | grep muelle-preview")
 
     with subtest("a failure on the executor reaches the main host"):

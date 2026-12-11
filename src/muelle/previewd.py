@@ -177,7 +177,8 @@ class Previewd:
 
     def down(self, label: object) -> dict[str, Any]:
         layout = self._layout(label)
-        self.host.systemctl("stop", layout.target, timeout=120)
+        # one call, so that it waits for every unit: the directories go only after they stopped
+        self.host.systemctl("stop", *layout.units, layout.target, timeout=120)
         # the mounts of a unit that failed to stop cleanly: never delete through them
         for mount in (layout.merged, layout.mnt):
             if self.host.mounted(mount):

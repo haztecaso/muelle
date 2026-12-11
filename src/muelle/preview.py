@@ -169,6 +169,15 @@ class Layout:
     def target(self) -> str:
         return f"muelle-preview@{self.label}.target"
 
+    @property
+    def units(self) -> tuple[str, ...]:
+        """The services of the preview, in the order they stop. Stopping the target alone returns
+        before they have stopped (it is ordered after them), and what they use must not be removed
+        until then."""
+        return tuple(
+            f"muelle-preview-{n}@{self.label}.service" for n in ("web", "php", "import", "overlay", "db", "store")
+        )
+
 
 def archive_path(path: Path) -> str:
     """PATH as borg stores it: absolute, without the leading slash."""

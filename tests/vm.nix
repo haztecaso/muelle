@@ -448,6 +448,7 @@
         machine.fail("muelle preview start blog wordpress_blog_20200101T000000Z")
         machine.succeed("ls /var/lib/muelle-preview | grep -v -e records -e " + label + " && false || true")
         machine.succeed(f"muelle preview stop {label}")
+        machine.succeed("test -z \"$(systemctl list-units --state=failed 'muelle-preview*' --no-legend)\"")
         machine.fail(f"test -e /var/lib/muelle-preview/{label}")
         machine.fail(f"test -e /run/muelle/preview/{label}")
         machine.fail("mount | grep muelle-preview")
@@ -458,6 +459,7 @@
         time.sleep(62)
         machine.succeed("systemctl start muelle-preview-sweep.service")
         machine.fail(f"test -e /var/lib/muelle-preview/{short}")
+        machine.succeed("test -z \"$(systemctl list-units --state=failed 'muelle-preview*' --no-legend)\"")
         machine.fail("mount | grep muelle-preview")
 
     with subtest("bad signature is rejected"):

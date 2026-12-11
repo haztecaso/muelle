@@ -118,7 +118,7 @@ def test_a_failed_start_cleans_up_and_reports_the_journal(daemon: Previewd, host
         daemon.up(raw())
     layout = Layout(cfg, "bk20261211043730-blog")
     assert not layout.scratch.exists() and not layout.run.exists() and not layout.record.exists()
-    assert ("stop", layout.target) in host.calls
+    assert ("stop", *layout.units, layout.target) in host.calls
 
 
 def test_a_web_server_that_never_listens_fails_the_start(daemon: Previewd, host: FakeHost, cfg: PreviewConfig) -> None:
@@ -139,6 +139,20 @@ def test_up_refuses_bad_params_before_touching_anything(daemon: Previewd, host: 
     with pytest.raises(ActionError):
         daemon.up(raw(root="/var/www/../etc"))
     assert host.calls == []
+
+
+def test_down_waits_for_the_units_before_removing_anything(
+    daemon: Previewd, host: FakeHost, cfg: PreviewConfig
+) -> None:
+    daemon.up(raw())
+    layout = Layout(cfg, "bk20261211043730-blog")
+    daemon.down(layout.label)
+    stop = [c for c in host.calls if c[0] == "stop"]
+    # one call naming every service and the target: systemctl then waits for all of them
+    assert stop[-1] == ("stop", *layout.units, layout.target)
+    assert [u.split("@")[0] for u in layout.units] == [
+        f"muelle-preview-{n}" for n in ("web", "php", "import", "overlay", "db", "store")
+    ]
 
 
 def test_down_removes_what_up_created(daemon: Previewd, host: FakeHost, cfg: PreviewConfig) -> None:
