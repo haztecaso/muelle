@@ -350,7 +350,7 @@
         assert [s["slot"] for s in out["demo"]["slots"]][:2] == ["prod", "next"], out
         # the timer's service refreshes what is cached (WordPress); static sites are never cached
         machine.succeed("systemctl start muelle-inventory.service")
-        machine.succeed("jq -e '.cache.fresh and .data.core' /var/lib/muelle/inventory/blog.json")
+        machine.succeed("jq -e '.version == 1 and .error == null and .data.core' /var/lib/muelle/inventory/blog.json")
         machine.fail("test -e /var/lib/muelle/inventory/prodonly.json /var/lib/muelle/inventory/demo.json")
         # only the muelle group may connect; only whitelisted actions run
         sock = "UNIX-CONNECT:/run/muelle/site/blog.sock"
