@@ -30,6 +30,10 @@ class BackupStore(Protocol):
     def prune(self, glob: str, retention: Retention) -> None: ...
     def compact(self) -> None: ...
     def delete(self, glob: str) -> None: ...
+    def mount_command(
+        self, name: str, mountpoint: Path, owner: tuple[int, int] | None = None
+    ) -> tuple[Sequence[str], Mapping[str, str]]: ...
+    def extract(self, name: str, dest: Path, paths: Sequence[str] = ()) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -40,7 +44,9 @@ class BorgStore:
     env: Mapping[str, str] = field(default_factory=dict)
     run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
 
-    def _borg(self, *args: str, ok: tuple[int, ...] = (0,), timeout: float | None = None) -> str:
+    def _borg(
+        self, *args: str, ok: tuple[int, ...] = (0,), timeout: float | None = None, cwd: Path | None = None
+    ) -> str:
         try:
             r = self.run(
                 ["borg", *args],
@@ -48,6 +54,7 @@ class BorgStore:
                 text=True,
                 env={**os.environ, **self.env},
                 timeout=timeout,
+                cwd=cwd,
                 check=False,
             )
         except (OSError, subprocess.TimeoutExpired) as e:
@@ -85,3 +92,23 @@ class BorgStore:
     def delete(self, glob: str) -> None:
         """Deletes every archive matching GLOB (the space is freed by `compact`)."""
         self._borg("delete", "-a", glob, self.repo)
+
+    def mount_command(
+        self, name: str, mountpoint: Path, owner: tuple[int, int] | None = None
+    ) -> tuple[Sequence[str], Mapping[str, str]]:
+        """The command, and the environment to add to the process's, that serve archive NAME read-only
+        at MOUNTPOINT until killed (foreground, for a service manager to supervise).
+
+        OWNER is a (uid, gid) that owns every file (both must exist as users and groups): the
+        archive keeps the site's own ids, which nobody else on this host has.
+
+        `--bypass-lock`: a mounted archive holds a shared repository lock for as long as it is
+        mounted, which would make every scheduled `create`, `prune` and `compact` fail. Without
+        the lock a concurrent prune that deletes this very archive turns its reads into I/O errors."""
+        options = "allow_other" + (f",uid={owner[0]},gid={owner[1]}" if owner else "")
+        cmd = ["borg", "--bypass-lock", "mount", "-f", "-o", options, f"{self.repo}::{name}", str(mountpoint)]
+        return cmd, self.env
+
+    def extract(self, name: str, dest: Path, paths: Sequence[str] = ()) -> None:
+        """Extracts PATHS (all, if none; paths as in the archive, without the leading slash) into DEST."""
+        self._borg("extract", f"{self.repo}::{name}", *paths, cwd=dest)
