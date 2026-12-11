@@ -168,6 +168,11 @@ itself never holds the repository secrets. The `destinations` of the output
 are the repositories (size and orphaned archives), refreshed with it; each
 has a `cache` block with the age of those numbers.
 
+## Looking at a backup
+
+[Backup previews](backup-previews.md) (experimental) serve a temporary copy of a site as of one of
+its archives, to look at it before restoring.
+
 ## Next to your own backups
 
 muelle backs the sites up through its own user and does not touch other

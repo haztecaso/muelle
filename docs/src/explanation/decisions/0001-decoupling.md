@@ -28,10 +28,10 @@ user needs one.
 | Technology | Boundary (port) | Status |
 |---|---|---|
 | GitHub | `ArtifactSource` and CI identity (payload, `artifactUrlBase`), the composite action | Stays coupled. Already mostly isolated in `download.py` and `client.py`; Forgejo would be the second adapter. |
-| Backup store (borg) | `BackupStore`: create, list, info, prune (`mount` and `extract` arrive with restore and previews) | Stays coupled: `muelle.store` holds every borg call. The database dump is one helper action of the WordPress kind (`wp db export`), the step a database component would take over. |
+| Backup store (borg) | `BackupStore`: create, list, info, prune, compact, delete, mount and extract (previews are the first user of `mount_command`; `extract` waits for restore) | Stays coupled: `muelle.store` holds every borg call. The database dump is one helper action of the WordPress kind (`wp db export`), the step a database component would take over. |
 | Stacks (PHP and MariaDB, Node and PostgreSQL) | Components that compose a kind: `webserver`, `runtime`, `database`, `files`, each with its backup, restore and ephemeral-environment steps | Coupled for now; splitting them into components is planned. Kind code keeps the logic of each component separable. |
 | Identity | Standards only: trusted forward-auth headers, OIDC if ever needed | Nothing in muelle depends on a specific provider. |
-| Topology | Generic executors: an address and a transport | muelle never knows host names or networks. |
+| Topology | Executors: a unix socket, or an address with pinned mutual TLS ([0003](0003-executors-and-previews.md)) | Implemented (experimental). muelle never knows host names or networks: addresses and certificates are options. |
 | Notifications | Channel adapters (SMTP, Telegram, webhook) | Not started. |
 | Metrics | muelle's own JSON, optional Prometheus exporter | Not started. |
 | nginx, systemd, NixOS | None | Accepted base coupling: muelle is a NixOS module. |

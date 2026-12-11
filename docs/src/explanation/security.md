@@ -70,3 +70,26 @@ and `Referrer-Policy: no-referrer` instead.
 
 next and previews serve untrusted content same-site with the listing; see
 [Preview isolation](../guides/previews.md#preview-isolation).
+
+## Executors and backup previews
+
+An agent accepts jobs from the main host over a unix socket or mutual TLS with
+pinned self-signed certificates; without the pinned client certificate a
+connection is refused before any request is read. A job names an action of a
+fixed list and its parameters are validated again by a root helper that only the
+`muelle` group reaches; nothing from a request reaches a command line, and a
+path or destination outside what the host's configuration allows is refused. A
+job id is used once and its timestamp must match the agent's clock within
+`maxSkew`.
+
+A backup preview runs a site's own code on restored data, so it is cut off from
+the network (`PrivateNetwork=yes` for php-fpm, the database and the web server),
+runs without capabilities as an unprivileged user, sees the archive read-only and
+a writable layer that is deleted with it. The archive is mounted by the backup
+identity with `CAP_SYS_ADMIN` only; the preview user never sees the repository's
+secrets. Previews of one executor share their user. The URL is behind
+`gateVhost`; the logins inside are the backup's own. A compromised main host can
+ask the agent to preview any archive it holds, which it could read anyway; a
+compromised agent holds the repositories' secrets, so give an executor host the
+same care as the main host. See
+[ADR 0003](decisions/0003-executors-and-previews.md).
