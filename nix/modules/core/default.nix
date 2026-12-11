@@ -16,6 +16,7 @@ in
     ./helper.nix
     ./backups.nix
     ./executors.nix
+    ./previews.nix
     ./settings.nix
     ./units.nix
   ];

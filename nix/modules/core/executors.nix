@@ -44,6 +44,16 @@ let
         default = null;
         description = "The agent's certificate, pinned: the only one this host accepts from `address`.";
       };
+      dataAddress = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "agent.example.com:8444";
+        description = ''
+          `host:port` of the `agent.previews.dataListen` of this executor, for `address`
+          executors: where the main host's nginx proxies previews. `host` must be a DNS
+          name in the agent certificate's SAN.
+        '';
+      };
       insecureTransport = mkOption {
         type = types.bool;
         default = false;

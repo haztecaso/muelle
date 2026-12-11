@@ -82,6 +82,30 @@ in
             }
           else
             null;
+        previews =
+          if cfg.previews.enable || cfg.agent.previews.enable then
+            let
+              pv = cfg.previews;
+              runs = cfg.agent.previews.enable;
+              # the programs matter on the executor only: the main host's config must not pull their closures
+              pkg = p: if runs then "${p}" else "/nonexistent";
+            in
+            {
+              inherit (pv) executor;
+              scratch_dir = pv.scratchDir;
+              run_dir = pv.runDir;
+              inherit (pv) socket user;
+              web_group = config.services.nginx.group;
+              default_ttl = pv.defaultTtlSeconds;
+              max_ttl = pv.maxTtlSeconds;
+              max_previews = pv.maxPreviews;
+              mariadb = pkg cfg.agent.previews.mariadbPackage;
+              php = pkg cfg.agent.previews.phpPackage;
+              php_ini = pkg cfg.agent.previews.phpIni;
+              nginx = pkg cfg.agent.previews.nginxPackage;
+            }
+          else
+            null;
         # every site of the registry; kinds add their own fields through `settings`
         sites = lib.mapAttrs (
           name: e:

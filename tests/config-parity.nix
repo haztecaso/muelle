@@ -18,6 +18,7 @@ pkgs.runCommand "muelle-config-parity"
     from muelle.backup_config import Backups, Destination, Retention
     from muelle.config import KINDS, Config
     from muelle.executor_config import AgentConfig, ExecutorConfig
+    from muelle.preview_config import PreviewConfig
     from muelle.sites import Deploy, Helper
     from muelle.wordpress import WordPressBackup
 
@@ -33,6 +34,7 @@ pkgs.runCommand "muelle-config-parity"
 
     compare("config", set(data), Config)
     compare("agent", set(data["agent"]), AgentConfig)
+    compare("previews", set(data["previews"]), PreviewConfig)
     for n, e in data["executors"].items():
         compare(f"executors.{n}", set(e), ExecutorConfig)
     for name, site in data["sites"].items():
@@ -58,6 +60,7 @@ pkgs.runCommand "muelle-config-parity"
     assert config.deploy("demo").prod_branches == ("main",), config.sites["demo"]
     assert set(config.executors) == {"local", "far"}, config.executors
     assert config.executors["far"].address == "agent.test:8443", config.executors
+    assert config.previews and config.previews.executor == "local", config.previews
     assert config.agent and config.agent.listen == "127.0.0.1:8443", config.agent
     assert config.sites["demo"].kind == "static", config.sites["demo"]
     assert config.sites["shop"].kind == "wordpress", config.sites["shop"]
