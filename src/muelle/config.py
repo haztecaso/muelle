@@ -14,6 +14,7 @@ from typing import Any
 from . import protocol
 from .backup_config import Backups
 from .executor_config import AgentConfig, ExecutorConfig
+from .preview_config import PreviewConfig
 from .sites import ConfigError, Deploy, Site, StaticSite, build
 from .state import StateDir
 from .wordpress import WordPressSite
@@ -44,6 +45,7 @@ class Config:
     backups: Backups | None = None
     executors: dict[str, ExecutorConfig] = field(default_factory=dict)
     agent: AgentConfig | None = None
+    previews: PreviewConfig | None = None
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> Config:
@@ -57,6 +59,7 @@ class Config:
             n: ExecutorConfig.from_json(e, f"executors.{n}") for n, e in data.get("executors", {}).items()
         }
         typed["agent"] = AgentConfig.from_json(data["agent"], "agent") if data.get("agent") else None
+        typed["previews"] = PreviewConfig.from_json(data["previews"], "previews") if data.get("previews") else None
         for key in ("base_dir", "state_dir"):
             if key in data:
                 typed[key] = Path(data[key])

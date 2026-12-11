@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO, Any
 
-from . import backup_inventory, certs, index, inventory, protocol, worker
+from . import backup_inventory, certs, index, inventory, preview_cmd, protocol, worker
 from . import prune as prune_mod
 from .cache import utcnow
 from .config import Config
@@ -250,6 +250,19 @@ def _parser() -> argparse.ArgumentParser:
         "backups", help="backups of each site per destination, as JSON (exit 1 if stale or the last run failed)"
     )
     s.add_argument("site", nargs="?")
+    s = sub.add_parser("preview", help="temporary copies of a site as of a backup (experimental)")
+    psub = s.add_subparsers(dest="preview_command", required=True)
+    ps = psub.add_parser("start", help="start a preview of the latest archive, or of ARCHIVE")
+    ps.add_argument("site")
+    ps.add_argument("archive", nargs="?")
+    ps.add_argument("--destination", help="backup destination (default: the first)")
+    ps.add_argument("--ttl", help="how long it lives, e.g. 90m or 2h (default: the module's)")
+    ps = psub.add_parser("stop", help="stop a preview now")
+    ps.add_argument("label")
+    ps = psub.add_parser("extend", help="let a preview live for another TTL from now")
+    ps.add_argument("label")
+    ps.add_argument("ttl")
+    psub.add_parser("list", help="running previews, with their time left, as JSON")
     s = sub.add_parser("certs", help="create a self-signed certificate and key for an executor connection")
     s.add_argument("name", help="file name, e.g. main or agent")
     s.add_argument(
@@ -300,9 +313,19 @@ def run(argv: Sequence[str], config: Config, out: IO[str] = sys.stdout) -> int:
                 return show_inventory(config, args.site, args.refresh, args.quiet, out)
             case "backups":
                 return show_backups(config, args.site, out)
+            case "preview":
+                match args.preview_command:
+                    case "start":
+                        preview_cmd.start(config, args.site, args.archive, args.destination, args.ttl, out)
+                    case "stop":
+                        preview_cmd.stop(config, args.label, out)
+                    case "extend":
+                        preview_cmd.extend(config, args.label, args.ttl, out)
+                    case "list":
+                        preview_cmd.listing(config, out)
             case "certs":
                 make_certs(args.name, args.dir, tuple(args.host), args.days, out)
-    except CliError as e:
+    except (CliError, preview_cmd.PreviewCmdError) as e:
         print(f"muelle: {e}", file=sys.stderr)
         return 1
     return 0

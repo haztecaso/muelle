@@ -16,6 +16,7 @@ from .agent import Action, Agent
 from .config import Config
 from .executor import split_address
 from .jobs import JobStore
+from .preview_actions import make as preview_actions
 
 # action name -> action; the features that run on an executor register theirs here
 ACTIONS: dict[str, Action] = {}
@@ -28,9 +29,9 @@ def build(
     if cfg is None:
         raise SystemExit("muelle-agent: this host has no agent (services.muelle.agent.enable)")
     cfg.jobs_dir.mkdir(parents=True, exist_ok=True)
-    agent = Agent(
-        JobStore(cfg.jobs_dir), ACTIONS if actions is None else actions, max_skew=cfg.max_skew, workers=cfg.workers
-    )
+    if actions is None:
+        actions = ACTIONS | (preview_actions(config.previews) if config.previews else {})
+    agent = Agent(JobStore(cfg.jobs_dir), actions, max_skew=cfg.max_skew, workers=cfg.workers)
     agent.recover()
     servers: list[agent_mod.socketserver.BaseServer] = [agent_mod.serve_unix(agent, cfg.socket)]
     if cfg.listen:
