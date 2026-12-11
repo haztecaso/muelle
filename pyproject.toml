@@ -1,6 +1,6 @@
 [project]
 name = "muelle"
-version = "4.4.0"
+version = "4.5.0"
 description = "Pull-based CI/CD for static sites on a NixOS host"
 readme = "README.md"
 requires-python = ">=3.14"

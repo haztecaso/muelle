@@ -3,7 +3,7 @@
 Changes to the host configuration needed when updating the flake input.
 Releases not listed need none.
 
-## v4.x: executors and backup previews
+## v4.5.0: executors and backup previews
 
 New, off by default, and experimental: `services.muelle.executors`,
 `services.muelle.agent` and `services.muelle.previews` (see
