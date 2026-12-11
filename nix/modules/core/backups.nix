@@ -157,7 +157,7 @@ in
     };
   };
 
-  config = mkIf (cfg.enable && bcfg.destinations != { }) {
+  config = mkIf ((cfg.enable || cfg.agent.enable) && bcfg.destinations != { }) {
     users.users.muelle-backup = {
       isSystemUser = true;
       group = "muelle-backup";

@@ -260,6 +260,15 @@ in
   };
 
   config = lib.mkMerge [
+    {
+      assertions = [
+        {
+          assertion = !pcfg.enable || cfg.enable;
+          message = "services.muelle.previews needs services.muelle.enable: it serves the previews";
+        }
+      ];
+    }
+
     # --- the main host --------------------------------------------------------
     (mkIf (cfg.enable && pcfg.enable) {
       assertions = [
@@ -315,7 +324,7 @@ in
     })
 
     # --- the host that runs previews -------------------------------------------
-    (mkIf (cfg.enable && acfg.previews.enable) {
+    (mkIf acfg.previews.enable {
       assertions = [
         {
           assertion = acfg.enable;

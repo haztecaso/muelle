@@ -78,9 +78,10 @@ Look at the page in the preview before trusting it.
 
 The executor can be another host: the agent runs there and the main host sends
 jobs to it. The traffic is mutual TLS with self-signed certificates that each
-side pins, so there is no CA and no DNS to set up. The agent's host needs
-`services.muelle.enable`, the backup `destinations` (it holds the repositories'
-secrets) and, to serve the previews, `services.nginx`.
+side pins, so there is no CA and no DNS to set up. The agent's host does not
+need to be a muelle host (no `services.muelle.enable`, no domain, no vhosts):
+it needs the backup `destinations` (it holds the repositories' secrets) and
+`services.nginx` to serve its previews to the main host.
 
 On the main host, create both pairs:
 
@@ -96,10 +97,8 @@ it when proxying previews.
 
 ```nix
 # the agent's host
+services.nginx.enable = true;
 services.muelle = {
-  enable = true;
-  domain = "muelle.example.com";   # must exist, nothing is served for it
-  acmeHost = "muelle.example.com";
   backups.destinations.nas = { /* same as on the main host */ };
   agent = {
     enable = true;

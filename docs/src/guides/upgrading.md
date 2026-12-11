@@ -18,6 +18,8 @@ Two things differ even if you do not use them:
   existed (and idled) with `backups.destinations` alone. A host that only
   runs previews has destinations and no backed-up site.
 - `muelle certs` is a new admin command.
+- A host that only sets `agent.enable` (an executor) no longer needs
+  `services.muelle.enable`; hosts that set both are unchanged.
 
 ## v4.x: caches and the output of `muelle inventory` and `muelle backups`
 

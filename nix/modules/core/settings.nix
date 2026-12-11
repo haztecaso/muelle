@@ -31,7 +31,7 @@ in
       readOnly = true;
       # keys are the fields of muelle.config.Config and Site (checked by checks.config-parity)
       default = {
-        inherit (cfg) domain;
+        domain = if cfg.enable then cfg.domain else "";
         base_dir = cfg.baseDir;
         state_dir = cfg.stateDir;
         max_skew = cfg.maxSkew;
@@ -147,7 +147,7 @@ in
     };
   };
 
-  config = mkIf cfg.enable {
+  config = mkIf (cfg.enable || cfg.agent.enable) {
     # wins over a plain muelle package in systemPackages
     environment.systemPackages = [ (lib.hiPrio cli) ];
   };

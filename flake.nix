@@ -63,6 +63,9 @@
           vm = pkgs.testers.runNixOSTest (
             import ./tests/vm.nix { muelleModule = self.nixosModules.default; }
           );
+          vm-executor = pkgs.testers.runNixOSTest (
+            import ./tests/vm-executor.nix { muelleModule = self.nixosModules.default; }
+          );
         }
       );
 

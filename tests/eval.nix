@@ -1394,6 +1394,79 @@ let
       };
     };
 
+    # an executor host runs the agent and the previews without being a muelle host: no
+    # domain, no vhosts, no webhook
+    testExecutorOnlyHost =
+      let
+        bare =
+          (nixosSystem {
+            modules = [
+              muelleModule
+              {
+                nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
+                system.stateVersion = "26.11";
+                services.muelle = {
+                  agent = {
+                    enable = true;
+                    previews.enable = true;
+                  };
+                  backups.destinations.local.repo = "/srv/borg/repo";
+                };
+              }
+            ];
+          }).config;
+      in
+      {
+        expr = {
+          failed = map (a: a.message) (
+            lib.filter (a: !a.assertion && lib.hasPrefix "services.muelle" a.message) bare.assertions
+          );
+          agent = bare.systemd.services ? muelle-agent;
+          units = bare.systemd.services ? "muelle-preview-web@";
+          users =
+            bare.users.users ? muelle && bare.users.users ? muelle-backup && bare.users.users ? muelle-preview;
+          # nothing of the deploy receiver
+          noWebhook = !(bare.systemd.services ? webhook);
+          noVhosts = bare.services.nginx.virtualHosts == { };
+          domain = bare.services.muelle.settings.domain;
+          cli = lib.any (p: p.name == "muelle") bare.environment.systemPackages;
+        };
+        expected = {
+          failed = [ ];
+          agent = true;
+          units = true;
+          users = true;
+          noWebhook = true;
+          noVhosts = true;
+          domain = "";
+          cli = true;
+        };
+      };
+
+    # serving previews is the main host's job: it needs the muelle host
+    testPreviewsNeedTheMainHost =
+      let
+        msgs =
+          (nixosSystem {
+            modules = [
+              muelleModule
+              {
+                nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
+                system.stateVersion = "26.11";
+                services.muelle.previews.enable = true;
+              }
+            ];
+          }).config.assertions;
+      in
+      {
+        expr = map (a: a.message) (
+          lib.filter (
+            a: !a.assertion && lib.hasPrefix "services.muelle.previews needs services.muelle.enable" a.message
+          ) msgs
+        );
+        expected = [ "services.muelle.previews needs services.muelle.enable: it serves the previews" ];
+      };
+
     testPreviewsOnOneHost =
       let
         c = eval (

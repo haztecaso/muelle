@@ -138,7 +138,7 @@ in
     };
   };
 
-  config = mkIf (cfg.enable && acfg.enable) {
+  config = mkIf acfg.enable {
     services.muelle.executors.local.socket = lib.mkDefault acfg.socket;
 
     assertions = [

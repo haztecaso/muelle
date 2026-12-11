@@ -84,7 +84,10 @@ no backups and assumes nothing of this section):
 
 ## Executors and the agent
 
-Only with `services.muelle.agent.enable` (otherwise muelle runs no agent):
+Only with `services.muelle.agent.enable` (otherwise muelle runs no agent). An
+executor host does not need `services.muelle.enable`: with the agent alone it gets
+the `muelle` and `muelle-backup` users, the state directories, the config and the
+admin CLI, and no webhook, vhost or site.
 
 - The system user and group `muelle` exist (muelle creates them) and the
   agent's unit runs as that user. `/run/muelle` is created by systemd.
@@ -110,7 +113,8 @@ Only with `services.muelle.agent.previews.enable`, on the executor host
 - The host has the backup `destinations` and their secrets (the same options and
   credentials as for backups, `muelle-backup` user included), because the archive
   is mounted on that host. A host that only runs previews needs `destinations`
-  and no backed-up site.
+  and no backed-up site, and it does not need to be a muelle host
+  (`services.muelle.enable`).
 - The system user and group `muelle-preview` are free. Everything of a preview
   is under `/var/lib/muelle-preview` (writable layers and databases: space for
   what WordPress writes while the preview lives, plus its database) and
