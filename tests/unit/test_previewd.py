@@ -150,6 +150,8 @@ def test_down_waits_for_the_units_before_removing_anything(
     stop = [c for c in host.calls if c[0] == "stop"]
     # one call naming every service and the target: systemctl then waits for all of them
     assert stop[-1] == ("stop", *layout.units, layout.target)
+    # and a failed start leaves no failed unit behind
+    assert ("reset-failed", *layout.units, layout.target) in host.calls
     assert [u.split("@")[0] for u in layout.units] == [
         f"muelle-preview-{n}" for n in ("web", "php", "import", "overlay", "db", "store")
     ]
@@ -237,4 +239,5 @@ def test_serve_protocol(daemon: Previewd) -> None:
         (b'{"action": "up", "params": {"site": "blog"}}\n', "params must be exactly"),
     ]:
         code, response = serve(daemon, request)
-        assert code == 1 and error in response["error"], (request, response)
+        # the refusal reaches the client; the helper's own unit does not end up failed
+        assert code == 0 and not response["ok"] and error in response["error"], (request, response)

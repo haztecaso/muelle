@@ -52,7 +52,8 @@ cannot have previews.
 - **Logins** are the site's own: the users and password hashes of the backup.
   The gate in front of the URL is separate.
 - **A banner** on every HTML page says it is a backup preview, of which archive
-  and how long is left.
+  and how long is left. It is a small square in the bottom left corner that
+  does not cover the page; hover it (or tap it) to open the card with the details.
 - **No network.** php-fpm and the database run without any: mail is not sent,
   payment and webhook calls fail, plugins cannot phone home or purge a CDN.
   Features that need an outside service will not work in a preview.

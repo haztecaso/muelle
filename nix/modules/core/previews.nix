@@ -98,25 +98,61 @@ let
     MemoryMax = pcfg.memoryMax;
   };
 
+  # A small square in the bottom left corner; hovering (or focusing, for touch) it opens a card
+  # with the details. Inside a shadow root, so the page's CSS neither reaches it nor is reached.
   bannerJs = pkgs.writeText "muelle-preview-banner.js" ''
     (function () {
-      var bar = document.createElement('div');
-      bar.setAttribute('style', 'position:fixed;top:0;left:0;right:0;z-index:2147483647;padding:6px 12px;' +
-        'background:#7a1f1f;color:#fff;font:14px/1.4 system-ui,sans-serif;text-align:center');
-      document.documentElement.appendChild(bar);
-      document.body.style.marginTop = '34px';
+      var host = document.createElement('div');
+      host.setAttribute('style', 'all:initial;position:fixed;left:12px;bottom:12px;z-index:2147483647');
+      var root = host.attachShadow({mode: 'closed'});
+      var style = document.createElement('style');
+      style.textContent =
+        '.card{box-sizing:border-box;display:flex;width:36px;height:36px;overflow:hidden;border-radius:8px;' +
+        'background:#7a1f1f;color:#fff;font:13px/1.45 system-ui,sans-serif;outline:none;' +
+        'box-shadow:0 2px 10px rgba(0,0,0,.35);transition:width .15s ease}' +
+        '.card:hover,.card:focus,.card:focus-within{width:min(440px,calc(100vw - 24px));height:auto;min-height:36px}' +
+        '.icon{flex:none;width:36px;height:36px;display:flex;align-items:center;justify-content:center}' +
+        '.body{display:none;padding:8px 12px 9px 2px}' +
+        '.card:hover .body,.card:focus .body,.card:focus-within .body{display:block}' +
+        '.body b{display:block}' +
+        '.body a{color:#fff}' +
+        '@media (prefers-reduced-motion:reduce){.card{transition:none}}';
+      var card = document.createElement('div');
+      card.className = 'card';
+      card.tabIndex = 0;
+      card.setAttribute('role', 'note');
+      card.setAttribute('aria-label', 'Backup preview');
+      var icon = document.createElement('div');
+      icon.className = 'icon';
+      icon.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" ' +
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/>' +
+        '<path d="M12 7v5l3 2"/></svg>';
+      var body = document.createElement('div');
+      body.className = 'body';
+      card.appendChild(icon);
+      card.appendChild(body);
+      root.appendChild(style);
+      root.appendChild(card);
+      document.documentElement.appendChild(host);
+
+      function text(p) {
+        var left = Math.max(0, Math.round((Date.parse(p.expires) - Date.now()) / 60000));
+        body.textContent = ${"''"};
+        var title = document.createElement('b');
+        title.textContent = 'Backup preview of ' + p.site;
+        body.appendChild(title);
+        body.appendChild(document.createTextNode('as of ' + p.created + ' (' + p.archive +
+          '), ends in ' + left + ' min. Nothing here reaches the live site; mail and outside requests ' +
+          'are blocked. '));
+        var a = document.createElement('a');
+        a.href = 'https://${cfg.domain}/';
+        a.textContent = 'muelle';
+        body.appendChild(a);
+      }
       fetch('/__muelle/preview.json', {cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (p) {
-        var expires = Date.parse(p.expires);
-        function show() {
-          var left = Math.max(0, Math.round((expires - Date.now()) / 60000));
-          bar.textContent = 'Backup preview of ' + p.site + ' as of ' + p.created + ' (' + p.archive + '), ends in ' +
-            left + ' min. Nothing here reaches the live site; mail and outside requests are blocked. ';
-          var a = document.createElement('a');
-          a.href = 'https://${cfg.domain}/'; a.textContent = 'muelle'; a.style.color = '#fff';
-          bar.appendChild(a);
-        }
-        show(); setInterval(show, 30000);
-      }).catch(function () { bar.textContent = 'Backup preview'; });
+        text(p);
+        setInterval(function () { text(p); }, 30000);
+      }).catch(function () { body.textContent = 'Backup preview'; });
     })();
   '';
 

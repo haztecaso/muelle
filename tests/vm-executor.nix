@@ -147,6 +147,13 @@ in
   testScript = ''
     import json, time
 
+    def no_failed_units():
+        failed = agent.succeed("systemctl list-units --state=failed 'muelle-preview*' --no-legend; true").strip()
+        if failed:
+            why = agent.succeed("for u in $(systemctl list-units --state=failed 'muelle-preview*' --no-legend | sed 's/^[^a-z]*//' | cut -d' ' -f1); do journalctl -u $u --no-pager -n 12; done; true")
+            raise Exception("units left failed:\n" + failed + "\n" + why)
+
+
     start_all()
     agent.wait_for_unit("muelle-agent.service")
     agent.wait_for_unit("nginx.service")
@@ -242,7 +249,7 @@ in
         ext = json.loads(main.succeed(f"muelle preview extend {label} 1h"))
         assert ext["remaining"] > 3000, ext
         main.succeed(f"muelle preview stop {label}")
-        agent.succeed("test -z \"$(systemctl list-units --state=failed 'muelle-preview*' --no-legend)\"")
+        no_failed_units()
         agent.fail(f"test -e /var/lib/muelle-preview/{label}")
         agent.fail("mount | grep muelle-preview")
         main.succeed(f"{curl} -o /dev/null -w '%{{http_code}}' https://{host}/ | grep -E '404|502|503'")
@@ -253,7 +260,7 @@ in
         time.sleep(62)
         agent.succeed("systemctl start muelle-preview-sweep.service")
         agent.fail(f"test -e /var/lib/muelle-preview/{short}")
-        agent.succeed("test -z \"$(systemctl list-units --state=failed 'muelle-preview*' --no-legend)\"")
+        no_failed_units()
         agent.fail("mount | grep muelle-preview")
 
     with subtest("a failure on the executor reaches the main host"):

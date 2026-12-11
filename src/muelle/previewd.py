@@ -179,6 +179,8 @@ class Previewd:
         layout = self._layout(label)
         # one call, so that it waits for every unit: the directories go only after they stopped
         self.host.systemctl("stop", *layout.units, layout.target, timeout=120)
+        # a preview that failed to start leaves its units failed: nothing of it should remain
+        self.host.systemctl("reset-failed", *layout.units, layout.target, timeout=30)
         # the mounts of a unit that failed to stop cleanly: never delete through them
         for mount in (layout.merged, layout.mnt):
             if self.host.mounted(mount):
@@ -278,8 +280,10 @@ def serve(daemon: Previewd, inp: IO[bytes], out: IO[bytes]) -> int:
             raise ActionError("invalid JSON") from None
         result = handle(daemon, req)
     except ActionError as e:
+        # refused, and the client was told why: not a failure of the helper's unit
+        print(f"refused: {e}", file=sys.stderr)
         reply({"ok": False, "error": str(e)})
-        return 1
+        return 0
     except Exception:
         traceback.print_exc(file=sys.stderr)
         reply({"ok": False, "error": "internal error"})

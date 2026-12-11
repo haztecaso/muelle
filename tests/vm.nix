@@ -139,6 +139,13 @@
   testScript = ''
     import json, re, time
 
+    def no_failed_units():
+        failed = machine.succeed("systemctl list-units --state=failed 'muelle-preview*' --no-legend; true").strip()
+        if failed:
+            why = machine.succeed("for u in $(systemctl list-units --state=failed 'muelle-preview*' --no-legend | sed 's/^[^a-z]*//' | cut -d' ' -f1); do journalctl -u $u --no-pager -n 12; done; true")
+            raise Exception("units left failed:\n" + failed + "\n" + why)
+
+
     machine.wait_for_unit("nginx.service")
     machine.wait_for_unit("webhook.service")
     machine.wait_for_open_port(443)
@@ -448,7 +455,7 @@
         machine.fail("muelle preview start blog wordpress_blog_20200101T000000Z")
         machine.succeed("ls /var/lib/muelle-preview | grep -v -e records -e " + label + " && false || true")
         machine.succeed(f"muelle preview stop {label}")
-        machine.succeed("test -z \"$(systemctl list-units --state=failed 'muelle-preview*' --no-legend)\"")
+        no_failed_units()
         machine.fail(f"test -e /var/lib/muelle-preview/{label}")
         machine.fail(f"test -e /run/muelle/preview/{label}")
         machine.fail("mount | grep muelle-preview")
@@ -459,7 +466,7 @@
         time.sleep(62)
         machine.succeed("systemctl start muelle-preview-sweep.service")
         machine.fail(f"test -e /var/lib/muelle-preview/{short}")
-        machine.succeed("test -z \"$(systemctl list-units --state=failed 'muelle-preview*' --no-legend)\"")
+        no_failed_units()
         machine.fail("mount | grep muelle-preview")
 
     with subtest("bad signature is rejected"):
