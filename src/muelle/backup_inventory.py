@@ -2,11 +2,13 @@
 
 Collected by the backup unit, the only process holding the repository
 secrets, and cached in `<stateDir>/backups/<site>.json` (plus
-`_destinations.json` for repository sizes, written once per destination).
+`_destinations.json` for repository sizes and orphaned archives, written once per destination).
 `muelle backups` only reads the cache. A destination that cannot be read is
 reported as `error`, not raised. A site is `stale` when any destination has
 no archive or its last one is older than `staleAfterHours`; a failed run
 shows in `last_run`, not in `stale` (`muelle backups` exits 1 for both).
+Orphans are archives named like muelle's (`<kind>_<site>_<timestamp>`) of a site
+that is no longer backed up; they are reported, never pruned or deleted unasked.
 """
 
 import json
@@ -42,6 +44,27 @@ def _stamp(archive: str) -> datetime:
 def _name_pattern(site: Site) -> re.Pattern[str]:
     """Exactly the names `archive_name` makes for SITE (borg only filters by glob)."""
     return re.compile(rf"{re.escape(site.kind)}_{re.escape(site.name)}_\d{{8}}T\d{{6}}Z")
+
+
+_ANY_NAME = re.compile(r"(?P<key>[^_]+_[^_]+)_\d{8}T\d{6}Z")
+
+
+def orphan_glob(key: str) -> str:
+    """Matches the archives of orphan KEY (`<kind>_<site>`) only, like `archive_glob` does for a site."""
+    return f"{key}_" + "[0-9]" * 8 + "T" + "[0-9]" * 6 + "Z"
+
+
+def orphans(config: Config, store: BackupStore) -> dict[str, list[str]]:
+    """Archives named like muelle's that belong to no site with a backup, by `<kind>_<site>`.
+
+    Names that do not match exactly are not muelle's, and are never reported."""
+    known = {f"{s.kind}_{s.name}" for s in config.backed_up.values()}
+    found: dict[str, list[str]] = {}
+    for a in store.list("*"):
+        m = _ANY_NAME.fullmatch(a["name"])
+        if m and m["key"] not in known:
+            found.setdefault(m["key"], []).append(a["name"])
+    return {key: sorted(names) for key, names in sorted(found.items())}
 
 
 def _destination(config: Config, site: Site, store: BackupStore, now: datetime) -> dict[str, Any]:
@@ -106,6 +129,8 @@ def refresh_all(config: Config, stores: Mapping[str, BackupStore]) -> int:
         try:
             stats = store.repo_info()["cache"]["stats"]
             repos[dest] = {"total_size": stats["total_size"], "deduplicated_size": stats["unique_csize"]}
+            found = orphans(config, store)
+            repos[dest]["orphans"] = {k: {"archives": len(n), "last": n[-1]} for k, n in found.items()}
         except (BorgError, KeyError) as e:
             repos[dest] = {"error": str(e)}
             failed = True

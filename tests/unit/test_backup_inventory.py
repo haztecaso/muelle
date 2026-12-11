@@ -76,3 +76,26 @@ def test_names_that_do_not_match_the_site_exactly_are_ignored(tmp_path):
     ]
     d = inv.collect(cfg, "shop", stores(nas=Store(names)), now=NOW)["destinations"]["nas"]
     assert d["archives"] == 1 and d["last"] == "wordpress_shop_20261210T060000Z"
+
+
+def test_orphans_are_muelle_named_archives_of_unknown_sites(tmp_path):
+    cfg = make_config(tmp_path, dests=("nas",))
+    names = [
+        "wordpress_shop_20261210T060000Z",  # configured
+        "wordpress_old_20261201T060000Z",
+        "wordpress_old_20261202T060000Z",
+        "other_20261201T060000Z",  # not muelle's
+        "wordpress_old_20261201T060000Z.checkpoint",
+        "wordpress_x_y_20261201T060000Z",
+    ]
+    assert inv.orphans(cfg, cast("Any", Store(names))) == {"wordpress_old": sorted(names[1:3])}
+
+
+def test_orphans_are_in_the_destinations_cache(tmp_path):
+    cfg = make_config(tmp_path, dests=("nas",))
+    (tmp_path / "state" / "backups").mkdir(parents=True)
+    inv.refresh_all(cfg, stores(nas=Store(["wordpress_old_20261201T060000Z"])))
+    saved = json.loads((tmp_path / "state" / "backups" / "_destinations.json").read_text())
+    assert saved["destinations"]["nas"]["orphans"] == {
+        "wordpress_old": {"archives": 1, "last": "wordpress_old_20261201T060000Z"}
+    }

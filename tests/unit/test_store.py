@@ -44,11 +44,20 @@ def test_list_filters_by_glob():
     assert run.calls[0][0] == ["borg", "list", "--json", "-a", "wordpress_x_*", "ssh://u@h.test/./r"]
 
 
-def test_prune_then_compact():
+def test_prune_does_not_compact():
     run = Run()
     store(run).prune("g*", Retention(within=None, daily=7, weekly=0, monthly=0, yearly=0))
-    assert run.calls[0][0] == ["borg", "prune", "-a", "g*", "--keep-daily", "7", "ssh://u@h.test/./r"]
-    assert run.calls[1][0] == ["borg", "compact", "ssh://u@h.test/./r"]
+    assert [c[0] for c in run.calls] == [["borg", "prune", "-a", "g*", "--keep-daily", "7", "ssh://u@h.test/./r"]]
+
+
+def test_compact_and_delete():
+    run = Run()
+    store(run).compact()
+    store(run).delete("g*")
+    assert [c[0] for c in run.calls] == [
+        ["borg", "compact", "ssh://u@h.test/./r"],
+        ["borg", "delete", "-a", "g*", "ssh://u@h.test/./r"],
+    ]
 
 
 def test_prune_refuses_to_keep_nothing():

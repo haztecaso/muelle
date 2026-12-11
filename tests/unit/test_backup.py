@@ -3,7 +3,7 @@ import json
 from datetime import UTC, datetime
 from fnmatch import fnmatchcase
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from helpers import make_config
@@ -143,3 +143,90 @@ def test_make_stores_environment(tmp_path):
     (store,) = backup.make_stores(cfg, tmp_path / "cred").values()
     assert isinstance(store, BorgStore)
     assert store.env == {"BORG_UNKNOWN_UNENCRYPTED_REPO_ACCESS_IS_OK": "yes"}
+
+
+class CompactStore:
+    def __init__(self, events, name, fail=False):
+        self.events, self.name, self.fail = events, name, fail
+
+    def compact(self):
+        self.events.append(f"compact:{self.name}")
+        if self.fail:
+            raise BorgError("boom")
+
+
+def test_compact_runs_once_and_waits_for_the_period(tmp_path):
+    cfg = make_config(tmp_path)  # compact_every_days: 7
+    ev: list[str] = []
+    stores: dict[str, Any] = {"nas": CompactStore(ev, "nas")}
+    day = datetime(2026, 12, 10, tzinfo=UTC)
+    assert backup._compact(cfg, stores, now=lambda: day) == 0
+    assert backup._compact(cfg, stores, now=lambda: day.replace(day=15)) == 0  # 5 days later
+    assert ev == ["compact:nas"]
+    assert backup._compact(cfg, stores, now=lambda: day.replace(day=17)) == 0  # 7 days later
+    assert ev == ["compact:nas", "compact:nas"]
+
+
+def test_a_failed_compact_counts_and_is_retried(tmp_path):
+    cfg = make_config(tmp_path)
+    ev: list[str] = []
+    day = datetime(2026, 12, 10, tzinfo=UTC)
+    assert backup._compact(cfg, cast("Any", {"nas": CompactStore(ev, "nas", fail=True)}), now=lambda: day) == 1
+    assert backup._compact(cfg, cast("Any", {"nas": CompactStore(ev, "nas")}), now=lambda: day) == 0
+    assert ev == ["compact:nas", "compact:nas"]
+
+
+def test_run_compacts_only_the_destinations_it_pruned(tmp_path, monkeypatch):
+    cfg = make_config(tmp_path, dests=("nas", "cloud"))
+    seen: list[list[str]] = []
+    monkeypatch.setattr(
+        backup,
+        "run_site",
+        lambda c, n, s: {"ok": True, "destinations": {"nas": {"ok": True, "pruned": True}, "cloud": {"ok": True}}},
+    )
+    monkeypatch.setattr(backup, "_compact", lambda c, s: seen.append(sorted(s)) or 0)
+    monkeypatch.setattr("muelle.backup_inventory.refresh", lambda *a, **k: {})
+    stores: dict[str, Any] = {"nas": object(), "cloud": object()}
+    assert backup.run(cfg, stores) == 0
+    assert seen == [["nas"]]
+
+
+def test_a_pruned_destination_is_marked(tmp_path):
+    result = run_with(make_config(tmp_path), [])
+    assert result["destinations"]["nas"]["pruned"] is True
+    ext = run_with(make_config(tmp_path, prune="external"), [])
+    assert "pruned" not in ext["destinations"]["nas"]
+
+
+class OrphanStore:
+    def __init__(self, names):
+        self.names, self.events = names, []
+
+    def list(self, glob):
+        return [{"name": n} for n in self.names]
+
+    def delete(self, glob):
+        self.events.append(f"delete:{glob[:20]}")
+
+    def compact(self):
+        self.events.append("compact")
+
+    def repo_info(self):
+        raise BorgError("skip")
+
+
+def test_delete_orphan_only_deletes_reported_orphans(tmp_path):
+    cfg = make_config(tmp_path, dests=("nas",))
+    nas = OrphanStore(["wordpress_old_20261201T000000Z", "wordpress_shop_20261201T000000Z"])
+    stores: dict[str, Any] = {"nas": nas}
+    assert backup.delete_orphan(cfg, stores, "wordpress_shop") == 0  # configured site: refused
+    assert nas.events == []
+    assert backup.delete_orphan(cfg, stores, "wordpress_old") == 0
+    assert nas.events == ["delete:wordpress_old_[0-9][", "compact"]
+
+
+def test_delete_orphan_leaves_external_destinations(tmp_path):
+    cfg = make_config(tmp_path, dests=("nas",), prune="external")
+    nas = OrphanStore(["wordpress_old_20261201T000000Z"])
+    assert backup.delete_orphan(cfg, cast("Any", {"nas": nas}), "wordpress_old") == 0
+    assert nas.events == []

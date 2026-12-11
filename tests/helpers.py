@@ -95,6 +95,7 @@ def make_config(tmp_path, mode="dump", prune="host", dests=("nas", "cloud")):
                 },
                 "retention": {"within": None, "daily": 7, "weekly": 0, "monthly": 0, "yearly": 0},
                 "stale_after_hours": 36,
+                "compact_every_days": 7,
             },
         }
     )

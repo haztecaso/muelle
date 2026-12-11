@@ -129,6 +129,16 @@ in
         description = "Yearly archives kept per site (0: none).";
       };
     };
+    compactEveryDays = mkOption {
+      type = types.ints.unsigned;
+      default = 7;
+      description = ''
+        Minimum days between `borg compact` of a destination that muelle prunes.
+        Compacting only frees the space of deleted archives and is the costliest
+        repository operation on a remote, so it runs at the end of the first
+        backup run after this many days (0: after every run).
+      '';
+    };
     staleAfterHours = mkOption {
       type = types.ints.positive;
       default = 36;
@@ -172,6 +182,11 @@ in
     };
     systemd.services."muelle-backup@" = service "run %i" // {
       description = "Back up muelle site %i";
+    };
+    # deletes the archives of a site that is no longer backed up, named
+    # `<kind>_<site>` (see `muelle backups`, `destinations.<name>.orphans`)
+    systemd.services."muelle-backup-orphan@" = service "orphan %i" // {
+      description = "Delete the archives of removed muelle site %i";
     };
     systemd.timers.muelle-backup = {
       wantedBy = [ "timers.target" ];

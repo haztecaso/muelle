@@ -7,6 +7,7 @@ DATA = {
     "destinations": {"nas": {"repo": "ssh://u@nas.test/./r", "prune": "host", "passphrase": False, "ssh_key": True}},
     "retention": {"within": "1d", "daily": 7, "weekly": 4, "monthly": 12, "yearly": 0},
     "stale_after_hours": 36,
+    "compact_every_days": 7,
 }
 
 
@@ -15,6 +16,7 @@ def test_from_json():
     assert b.destinations["nas"].repo == "ssh://u@nas.test/./r"
     assert b.destinations["nas"].ssh_key and not b.destinations["nas"].passphrase
     assert b.stale_after_hours == 36
+    assert b.compact_every_days == 7
 
 
 def test_unknown_prune_mode_is_refused():
