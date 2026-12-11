@@ -41,6 +41,7 @@
   - [backup](reference/python/backup.md)
   - [backup_config](reference/python/backup_config.md)
   - [backup_inventory](reference/python/backup_inventory.md)
+  - [cache](reference/python/cache.md)
   - [cli](reference/python/cli.md)
   - [client](reference/python/client.md)
   - [config](reference/python/config.md)

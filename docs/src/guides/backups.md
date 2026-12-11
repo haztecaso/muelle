@@ -149,13 +149,24 @@ muelle backups blog
 ```
 
 reads what the backup units cached: per destination, the number of
-archives, the last one, its age and size, and the last run. It exits with 1
-when a site has no backup, the last one is older than `staleAfterHours`
-(36 by default, about 1.5 times a daily schedule: raise it if you back up
-less often) or the last run failed (a failed run shows in `last_run` until the
-next one succeeds), so a plain check of the exit code is enough to alert. The cache is refreshed after every backup and daily by
-`muelle-backups-inventory.timer`; `muelle` itself never holds the
-repository secrets.
+archives, the last one, its age and size, and the last run. The age and
+`stale` are computed when you run it, from the time of the last archive, so
+they never lag behind the cache. It exits with 1 when
+
+- a site has no backup, or the last one is older than `staleAfterHours`
+  (36 by default, about 1.5 times a daily schedule: raise it if you back up
+  less often);
+- the inventory is missing or older than 26 hours: if
+  `muelle-backups-inventory.timer` stops firing, backups that stopped cannot
+  go unnoticed;
+- the last run failed (a failed run shows in `last_run` until the next one
+  succeeds),
+
+so a plain check of the exit code is enough to alert. The cache is refreshed
+after every backup and daily by `muelle-backups-inventory.timer`; `muelle`
+itself never holds the repository secrets. The `destinations` of the output
+are the repositories (size and orphaned archives), refreshed with it; each
+has a `cache` block with the age of those numbers.
 
 ## Next to your own backups
 

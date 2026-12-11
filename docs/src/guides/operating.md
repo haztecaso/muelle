@@ -18,10 +18,12 @@ muelle log <id>                  # a job's log
 muelle inventory [<site>] [--refresh]  # what is deployed or installed, as JSON
 ```
 
-`muelle inventory` covers every kind: static sites are read from `baseDir`,
-WordPress sites through their site helper. It prints the cached inventory
-(refreshed daily by `muelle-inventory.timer`) unless `--refresh` is given,
-and exits 1 if a site's inventory failed.
+`muelle inventory` covers every kind: static sites are read from `baseDir`
+each time, WordPress sites through their site helper. The WordPress
+inventory is cached: `muelle inventory` prints it, with its age in the `cache`
+block, unless it is missing, older than 26 hours or `--refresh` is given, and
+collects it again then. It exits 1 if a site's last collection failed (the last good
+inventory is still printed, with the `error`).
 
 Every command and flag is in the [Admin CLI](../reference/cli.md) reference.
 
@@ -38,7 +40,7 @@ the detail and traceback of failures that `/status/<id>` reports only as
 
 `muelle-prune.timer` runs the same pruning as `muelle prune` daily (as
 `muelle prune --no-record`, so it leaves no job behind) and regenerates the
-listing. `muelle-inventory.timer` refreshes every site's inventory daily.
+listing. `muelle-inventory.timer` refreshes the cached (WordPress) inventories daily.
 
 ## Where things live
 
@@ -62,7 +64,7 @@ Under `stateDir` (`/var/lib/muelle`):
 | `/var/lib/muelle-backup-spool/<site>/` (outside stateDir) | no | a site's database dump while it is backed up |
 | `spool/` | no | payloads waiting for the worker (mode 0700, holds tokens) |
 | `locks/` | no | per-site and listing locks shared by worker and CLI |
-| `inventory/<site>.json` | no | cached inventory of a site (mode 0750 dir) |
+| `inventory/<site>.json` | no | cached inventory of a WordPress site (mode 0750 dir) |
 
 `status/`, `jobs/` and `log/` are cleaned by systemd-tmpfiles after 30 days.
 `/status/<id>` is public, so it deliberately carries no branch names: those
