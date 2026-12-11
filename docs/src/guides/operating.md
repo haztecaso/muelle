@@ -40,7 +40,9 @@ the detail and traceback of failures that `/status/<id>` reports only as
 
 `muelle-prune.timer` runs the same pruning as `muelle prune` daily (as
 `muelle prune --no-record`, so it leaves no job behind) and regenerates the
-listing. `muelle-inventory.timer` refreshes the cached (WordPress) inventories daily.
+listing. `muelle-index.timer` rebuilds the listing hourly, so a job that never finished
+or an old failure leaves it within the hour. `muelle-inventory.timer` refreshes the
+cached (WordPress) inventories daily.
 
 ## Where things live
 
