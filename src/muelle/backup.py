@@ -178,7 +178,9 @@ def make_stores(config: Config, credentials: Path) -> dict[str, BackupStore]:
 
 
 def run(config: Config, stores: Mapping[str, BackupStore], only: str | None = None) -> int:
-    """Backs up every site with a backup (or ONLY); exit status 1 if any failed. Refreshes the inventory after each."""
+    """Backs up every site with a backup (or ONLY); exit status 1 if any failed.
+
+    Refreshes the inventory after each site and the repositories at the end."""
     from . import backup_inventory
 
     names = [only] if only else sorted(config.backed_up)
@@ -201,6 +203,11 @@ def run(config: Config, stores: Mapping[str, BackupStore], only: str | None = No
             backup_inventory.refresh(config, name, stores)
         except Exception:
             traceback.print_exc()
+    try:
+        # also after a run of one site, so the sizes are never older than the last backup
+        backup_inventory.refresh_repositories(config, stores)
+    except Exception:
+        traceback.print_exc()
     failed += _compact(config, {d: stores[d] for d in sorted(pruned)})
     return 1 if failed else 0
 

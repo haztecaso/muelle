@@ -1,7 +1,9 @@
 import io
 import json
 import os
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from helpers import make_config
@@ -156,37 +158,92 @@ def test_inventory_fails_when_a_site_fails(config: Config) -> None:
 
 
 def test_inventory_quiet(config: Config) -> None:
-    code, out = run(config, "inventory", "demo", "--refresh", "--quiet")
-    assert (code, out) == (0, "")
-    assert (config.state_dir / "inventory" / "demo.json").exists()
+    code, out = run(config, "inventory", "blog", "--refresh", "--quiet")
+    assert (code, out) == (1, "")  # no helper in the test; the attempt is cached
+    assert (config.state_dir / "inventory" / "blog.json").exists()
+
+
+def test_the_timers_refresh_drops_inventories_of_sites_that_are_not_cached(config: Config) -> None:
+    removed = config.state_dir / "inventory" / "removed.json"
+    static = config.state_dir / "inventory" / "demo.json"  # left by an older muelle
+    removed.write_text("{}")
+    static.write_text("{}")
+    run(config, "inventory", "--refresh", "--quiet")
+    assert not removed.exists() and not static.exists()
+    assert (config.state_dir / "inventory" / "blog.json").exists()
+
+
+NOW = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
+FRESH = {"destinations": {"nas": {"archives": 1, "last": "x", "last_time": "2026-12-10T06:00:00Z", "size": None}}}
+
+
+def cache_site(cfg: Config, data: dict[str, Any], generated: datetime = NOW) -> None:
+    from muelle import backup_inventory as bi
+    from muelle.cache import format_time
+
+    cache = bi.inventory_cache(cfg)
+    cache.directory.mkdir(parents=True, exist_ok=True)
+    cache.path("shop").write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "generated_at": format_time(generated),
+                "attempted_at": format_time(generated),
+                "error": None,
+                "data": {"site": "shop", **data},
+            }
+        )
+    )
 
 
 def test_backups_reads_the_cache(tmp_path: Path) -> None:
     cfg = make_config(tmp_path, dests=("nas",))
-    (tmp_path / "state" / "backups").mkdir(parents=True)
-    (tmp_path / "state" / "backups" / "shop.json").write_text(json.dumps({"site": "shop", "stale": False}))
+    cache_site(cfg, FRESH, generated=datetime.now(UTC))
     code, out = run(cfg, "backups")
-    assert code == 0
-    assert json.loads(out)["sites"]["shop"] == {"site": "shop", "stale": False}
+    shop = json.loads(out)["sites"]["shop"]
+    assert code == 0 and shop["stale"] is False and shop["destinations"]["nas"]["last"] == "x"
+    assert shop["cache"]["fresh"] is True
 
 
-def test_backups_exits_1_when_stale_or_missing(tmp_path: Path) -> None:
+def test_backups_exits_1_when_there_is_no_inventory(tmp_path: Path) -> None:
+    code, out = run(make_config(tmp_path, dests=("nas",)), "backups", "shop")
+    assert code == 1 and json.loads(out)["sites"]["shop"]["cache"]["generated_at"] is None
+
+
+def test_backups_exits_1_when_the_last_archive_is_older_than_stale_after_hours(tmp_path: Path) -> None:
+    # the inventory is fresh (just refreshed) but its last archive is 3 days old: no refresh in between
     cfg = make_config(tmp_path, dests=("nas",))
-    assert run(cfg, "backups", "shop")[0] == 1  # no cache yet
-    (tmp_path / "state" / "backups").mkdir(parents=True)
-    (tmp_path / "state" / "backups" / "shop.json").write_text(json.dumps({"stale": True}))
+    old = {"destinations": {"nas": {"archives": 1, "last": "x", "last_time": "2026-01-01T00:00:00Z", "size": None}}}
+    cache_site(cfg, old, generated=datetime.now(UTC))
     assert run(cfg, "backups", "shop")[0] == 1
+
+
+def test_backups_exits_1_when_the_inventory_is_not_refreshed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cfg = make_config(tmp_path, dests=("nas",))
+    recent = datetime.now(UTC) - timedelta(hours=1)
+    last = {
+        "destinations": {"nas": {**FRESH["destinations"]["nas"], "last_time": recent.strftime("%Y-%m-%dT%H:%M:%SZ")}}
+    }
+    cache_site(cfg, last, generated=datetime.now(UTC) - timedelta(hours=30))
+    assert run(cfg, "backups", "shop")[0] == 1
+    assert "older than 26h" in capsys.readouterr().err
 
 
 def test_backups_exits_1_when_the_last_run_failed_even_if_not_stale(tmp_path: Path) -> None:
     cfg = make_config(tmp_path, dests=("nas",))
-    (tmp_path / "state" / "backups").mkdir(parents=True)
-    cache = tmp_path / "state" / "backups" / "shop.json"
-    cache.write_text(json.dumps({"stale": False, "last_run": {"ok": True}}))
-    assert run(cfg, "backups", "shop")[0] == 0
-    cache.write_text(json.dumps({"stale": False, "last_run": None}))
+    recent = datetime.now(UTC) - timedelta(hours=1)
+    last = {
+        "destinations": {"nas": {**FRESH["destinations"]["nas"], "last_time": recent.strftime("%Y-%m-%dT%H:%M:%SZ")}}
+    }
+    cache_site(cfg, last, generated=datetime.now(UTC))
+    run_file = tmp_path / "state" / "backups" / "shop.run.json"
+    run_file.parent.mkdir(parents=True, exist_ok=True)
     assert run(cfg, "backups", "shop")[0] == 0  # no run recorded: nothing failed
-    cache.write_text(json.dumps({"stale": False, "last_run": {"ok": False, "error": "boom"}}))
+    run_file.write_text(json.dumps({"ok": True}))
+    assert run(cfg, "backups", "shop")[0] == 0
+    run_file.write_text(json.dumps({"ok": False, "error": "boom"}))
     code, out = run(cfg, "backups", "shop")
     assert code == 1 and json.loads(out)["sites"]["shop"]["last_run"]["error"] == "boom"
 

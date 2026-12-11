@@ -82,8 +82,9 @@ With `services.muelle.backups.destinations` set, muelle backs each site up
 pending updates, its plugins and themes with their updates, the size of its
 database and of its root, and whether core files match WordPress's
 checksums. muelle collects it through the site helper, as the site's user,
-caches it in `/var/lib/muelle/inventory/<site>.json` and refreshes it daily;
-`--refresh` collects it now. A part that fails (for instance the update
+caches it in `/var/lib/muelle/inventory/<site>.json` and refreshes it daily
+(a read of one older than 26 hours collects it again); `--refresh` collects
+it now. If a collection fails, the last good one stays, with the error. A part that fails (for instance the update
 check without network access) carries its own `error` and does not stop the
 rest. The helper's limits are `services.muelle.siteHelper.*`.
 

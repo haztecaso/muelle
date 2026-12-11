@@ -159,10 +159,10 @@ def teardown(config: Config, site: str, branch: str) -> int:
     return removed
 
 
-def refresh_index(config: Config) -> None:
+def refresh_index(config: Config, settled: index.Settled | None = None) -> None:
     """Best effort: a listing that fails to render must not fail the job."""
     try:
-        index.write(config)
+        index.write(config, settled)
     except Exception as e:
         log(f"index refresh failed: {type(e).__name__}: {e}")
 
@@ -183,8 +183,9 @@ def process(config: Config, job: Job, fetch: Downloader = download) -> None:
                 url, message = "", f"teardown of {job.branch} done"
             case action:
                 raise DeployError(f"invalid action '{action}'")
+        # the listing first: a client that sees `success` finds the result in it
+        refresh_index(config, {job.id: ("success", message)})
         state.write_status(job.id, "success", message, url)
-    refresh_index(config)
 
 
 def _raise_terminated(signum: int, _frame: object) -> None:
@@ -220,6 +221,6 @@ def process_spooled(config: Config, id: str, fetch: Downloader = download) -> in
         log(f"failed: {type(e).__name__}: {e}")
         log(traceback.format_exc())
         message = f"internal error (see host log {id})"
+    refresh_index(config, {id: ("failure", f"failed: {message}")})
     state.write_status(id, "failure", f"failed: {message}", url)
-    refresh_index(config)
     return 1

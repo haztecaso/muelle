@@ -13,7 +13,7 @@ through options. Every change that adds an assumption updates this page.
   leaves the rest of nginx alone. A log format named in `accessLogFormat`
   must be defined elsewhere.
 - systemd runs the units muelle declares (`webhook.service`,
-  `muelle-prune.timer`, `muelle-inventory.timer`, with backups
+  `muelle-prune.timer`, `muelle-index.timer`, `muelle-inventory.timer`, with backups
   `muelle-backup.timer` and `muelle-backups-inventory.timer`, and per site
   with a helper `muelle-site-<name>.socket`) and creates its directories through
   tmpfiles. The webhook daemon listens on `127.0.0.1:<port>`, which must be

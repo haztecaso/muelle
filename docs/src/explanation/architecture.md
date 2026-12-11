@@ -60,6 +60,14 @@ payload only picks among them.
   ([`muelle.backup_inventory`](../reference/python/backup_inventory.md)).
   See [Backups](../guides/backups.md).
 
+State on disk is one of three things (ADR 0002): a record written by whoever
+produces the fact (job status, `meta.json`, a backup run), a view rebuilt from
+records (the listing), or a cache of something expensive
+([`muelle.cache`](../reference/python/cache.md)). Caches store facts with their
+time; what depends on the clock (`age_seconds`, `stale`) is computed when
+reading, a refresh that fails keeps the last good value, and anything that
+decides (delete, restore, update) reads the source, never a cache.
+
 All of it is one Python package without runtime dependencies. The client
 imports only [`muelle.protocol`](../reference/python/protocol.md) and the
 standard library, so the action runs it straight from the checkout.

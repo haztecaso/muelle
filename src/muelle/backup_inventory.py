@@ -1,12 +1,14 @@
 """Backup inventory (`muelle backups`): what each destination holds for each site.
 
-Collected by the backup unit, the only process holding the repository
-secrets, and cached in `<stateDir>/backups/<site>.json` (plus
-`_destinations.json` for repository sizes and orphaned archives, written once per destination).
-`muelle backups` only reads the cache. A destination that cannot be read is
-reported as `error`, not raised. A site is `stale` when any destination has
-no archive or its last one is older than `staleAfterHours`; a failed run
-shows in `last_run`, not in `stale` (`muelle backups` exits 1 for both).
+Collected by the backup units, the only processes holding the repository
+secrets, and cached (see `muelle.cache`): per site in `<stateDir>/backups/inventory/<site>.json`,
+per destination in `<stateDir>/backups/repositories/<destination>.json` (repository size and
+orphaned archives). `muelle backups` only reads them. The cache stores facts (the time of each
+site's last archive); `age_seconds` and `stale` are computed when reading, so they are never older
+than the read. A site is `stale` when any destination has no archive or its last one is older than
+`staleAfterHours`, or when its inventory is missing or older than `MAX_AGE`: unknown is not good.
+A destination that cannot be read is reported as `error`, not raised. A failed run shows in
+`last_run` (read from the run record, not copied), not in `stale` (`muelle backups` exits 1 for both).
 Orphans are archives named like muelle's (`<kind>_<site>_<timestamp>`) of a site
 that is no longer backed up; they are reported, never pruned or deleted unasked.
 """
@@ -14,26 +16,27 @@ that is no longer backed up; they are reported, never pruned or deleted unasked.
 import json
 import re
 from collections.abc import Mapping
-from datetime import UTC, datetime
-from pathlib import Path
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .backup import STAMP, BackupError, archive_glob, run_path
+from .cache import Cache, Clock, Entry, Spec, format_time, parse_time, utcnow
 from .config import Config
 from .sites import Site
-from .state import utc_now, write_json_atomic
 from .store import BackupStore, BorgError
 
+# a day for the timer plus slack: past this the inventory is unknown, not good
+MAX_AGE = timedelta(hours=26)
+INVENTORY = Spec("backups/inventory", MAX_AGE, "muelle-backup", lock_dir="backups/locks")
+REPOSITORIES = Spec("backups/repositories", MAX_AGE, "muelle-backup", lock_dir="backups/locks")
 
-def path(config: Config, name: str) -> Path:
-    return config.state_dir / "backups" / f"{name}.json"
+
+def inventory_cache(config: Config) -> Cache[dict[str, Any]]:
+    return Cache(config, INVENTORY)
 
 
-def read(config: Config, name: str) -> dict[str, Any] | None:
-    try:
-        return json.loads(path(config, name).read_text())
-    except OSError, ValueError:
-        return None
+def repositories_cache(config: Config) -> Cache[dict[str, Any]]:
+    return Cache(config, REPOSITORIES)
 
 
 def _stamp(archive: str) -> datetime:
@@ -67,74 +70,122 @@ def orphans(config: Config, store: BackupStore) -> dict[str, list[str]]:
     return {key: sorted(names) for key, names in sorted(found.items())}
 
 
-def _destination(config: Config, site: Site, store: BackupStore, now: datetime) -> dict[str, Any]:
-    if config.backups is None:
-        raise BackupError("no backup destinations configured")
+def _destination(site: Site, store: BackupStore) -> dict[str, Any]:
+    """The facts about SITE's archives in STORE; the clock-dependent fields are `_aged`'s."""
     pattern = _name_pattern(site)
     try:
         archives = sorted(n for a in store.list(archive_glob(site)) if pattern.fullmatch(n := a["name"]))
         if not archives:
-            return {"archives": 0, "last": None, "age_seconds": None, "size": None, "stale": True}
+            return {"archives": 0, "last": None, "last_time": None, "size": None}
         last = archives[-1]
-        age = int((now - _stamp(last)).total_seconds())
         stats = store.archive_info(last)["stats"]
         size = {k: stats[f"{k}_size"] for k in ("original", "compressed", "deduplicated")}
         return {
             "archives": len(archives),
             "last": last,
-            "age_seconds": age,
+            "last_time": format_time(_stamp(last)),
             "size": size,
-            "stale": age > config.backups.stale_after_hours * 3600,
         }
     except (BorgError, KeyError, ValueError, IndexError) as e:
-        return {"error": str(e), "stale": True}
+        return {"error": str(e)}
 
 
-def collect(
-    config: Config, name: str, stores: Mapping[str, BackupStore], now: datetime | None = None
-) -> dict[str, Any]:
+def collect(config: Config, name: str, stores: Mapping[str, BackupStore]) -> dict[str, Any]:
     site = config.sites[name]
-    moment = now or datetime.now(UTC)
-    destinations = {d: _destination(config, site, s, moment) for d, s in stores.items()}
-    try:
-        last_run = json.loads(run_path(config, name).read_text())
-    except OSError, ValueError:
-        last_run = None
-    return {
-        "site": name,
-        "kind": site.kind,
-        "generated_at": utc_now(),
-        "destinations": destinations,
-        "last_run": last_run,
-        "stale": any(d["stale"] for d in destinations.values()),
-    }
+    return {"site": name, "kind": site.kind, "destinations": {d: _destination(site, s) for d, s in stores.items()}}
 
 
 def refresh(
-    config: Config, name: str, stores: Mapping[str, BackupStore], now: datetime | None = None
-) -> dict[str, Any]:
-    out = collect(config, name, stores, now)
-    write_json_atomic(path(config, name), out)
-    return out
+    config: Config, name: str, stores: Mapping[str, BackupStore], clock: Clock = utcnow
+) -> Entry[dict[str, Any]]:
+    return inventory_cache(config).refresh(name, lambda: collect(config, name, stores), clock)
 
 
-def refresh_all(config: Config, stores: Mapping[str, BackupStore]) -> int:
-    """Refreshes every site and the repository sizes; exit status 1 if a destination cannot be read."""
+def _repository(config: Config, store: BackupStore) -> dict[str, Any]:
+    stats = store.repo_info()["cache"]["stats"]
+    found = orphans(config, store)
+    return {
+        "total_size": stats["total_size"],
+        "deduplicated_size": stats["unique_csize"],
+        "orphans": {k: {"archives": len(n), "last": n[-1]} for k, n in found.items()},
+    }
+
+
+def refresh_repositories(config: Config, stores: Mapping[str, BackupStore], clock: Clock = utcnow) -> bool:
+    """Refreshes the size and orphans of every destination's repository; True if one failed."""
+    cache = repositories_cache(config)
+    entries = [cache.refresh(dest, lambda s=store: _repository(config, s), clock) for dest, store in stores.items()]
+    return any(e.error for e in entries)
+
+
+def refresh_all(config: Config, stores: Mapping[str, BackupStore], clock: Clock = utcnow) -> int:
+    """Refreshes every site and repository, and drops what no longer exists; exit status 1 if one failed."""
     failed = False
     for name in sorted(config.backed_up):
-        out = refresh(config, name, stores)
-        failed |= any("error" in d for d in out["destinations"].values())
-    repos: dict[str, Any] = {}
-    for dest, store in stores.items():
-        try:
-            stats = store.repo_info()["cache"]["stats"]
-            repos[dest] = {"total_size": stats["total_size"], "deduplicated_size": stats["unique_csize"]}
-            found = orphans(config, store)
-            repos[dest]["orphans"] = {k: {"archives": len(n), "last": n[-1]} for k, n in found.items()}
-        except (BorgError, KeyError) as e:
-            repos[dest] = {"error": str(e)}
-            failed = True
-    write_json_atomic(
-        config.state_dir / "backups" / "_destinations.json", {"generated_at": utc_now(), "destinations": repos}
-    )
+        entry = refresh(config, name, stores, clock)
+        data = entry.value or {}
+        failed |= bool(entry.error) or any("error" in d for d in data.get("destinations", {}).values())
+    failed |= refresh_repositories(config, stores, clock)
+    inventory_cache(config).gc(config.backed_up)
+    repositories_cache(config).gc(stores)
+    _remove_legacy_files(config)
     return 1 if failed else 0
+
+
+def _remove_legacy_files(config: Config) -> None:
+    """The flat files of before the cache module (v4.3); drop with the next major."""
+    legacy = config.state_dir / "backups"
+    for path in (*(legacy / f"{n}.json" for n in config.backed_up), legacy / "_destinations.json"):
+        path.unlink(missing_ok=True)
+
+
+def _aged(config: Config, info: dict[str, Any], now: datetime) -> dict[str, Any]:
+    """INFO of a destination with `age_seconds` and `stale`, as of NOW."""
+    if config.backups is None:
+        raise BackupError("no backup destinations configured")
+    if "error" in info:
+        return {**info, "stale": True}
+    when = parse_time(info.get("last_time"))
+    if when is None:
+        return {**info, "age_seconds": None, "stale": True}
+    age = int((now - when).total_seconds())
+    return {**info, "age_seconds": age, "stale": age > config.backups.stale_after_hours * 3600}
+
+
+def view(config: Config, name: str, entry: Entry[dict[str, Any]], last_run: Any, now: datetime) -> dict[str, Any]:
+    """What `muelle backups` shows of site NAME: the cached facts, aged to NOW.
+
+    `stale` is also true when the inventory is missing or older than `MAX_AGE`: the backups
+    may have stopped and nobody refreshed the inventory since."""
+    data = entry.value or {}
+    destinations = {d: _aged(config, info, now) for d, info in data.get("destinations", {}).items()}
+    return {
+        "site": name,
+        "kind": config.sites[name].kind,
+        "cache": entry.describe(now, MAX_AGE),
+        "stale": not entry.fresh(now, MAX_AGE) or any(d["stale"] for d in destinations.values()),
+        "destinations": destinations,
+        "last_run": last_run,
+    }
+
+
+def read_run(config: Config, name: str) -> Any:
+    try:
+        return json.loads(run_path(config, name).read_text())
+    except OSError, ValueError:
+        return None
+
+
+def read_view(config: Config, name: str, now: datetime | None = None) -> dict[str, Any]:
+    return view(config, name, inventory_cache(config).read(name), read_run(config, name), now or utcnow())
+
+
+def read_repositories(config: Config, now: datetime | None = None) -> dict[str, Any]:
+    """Size and orphans of each configured destination's repository, with the age of the numbers."""
+    moment = now or utcnow()
+    cache = repositories_cache(config)
+    out: dict[str, Any] = {}
+    for dest in config.backups.destinations if config.backups else ():
+        entry = cache.read(dest)
+        out[dest] = {**(entry.value or {}), "cache": entry.describe(moment, MAX_AGE)}
+    return out

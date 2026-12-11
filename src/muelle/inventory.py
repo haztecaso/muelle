@@ -1,25 +1,30 @@
 """Site inventory (`muelle inventory`): what is deployed or installed in each site.
 
-Static sites are read directly from baseDir (muelle owns their files); sites
-with a helper (WordPress) are asked through it. Every inventory carries
-`site`, `kind` and `generated_at`, then the kind's own fields, and is cached
-in `<stateDir>/inventory/<site>.json`: refreshed daily by
-muelle-inventory.timer and on demand with `--refresh`. A failure to collect
-is cached too, as `error`, so readers see when and why it failed.
+Every inventory has `site`, `kind` and `generated_at`, then the kind's own fields.
+
+Static sites are read from baseDir (muelle owns their files) each time: it takes
+milliseconds, so there is nothing to cache and nothing to go stale. Sites with a
+helper (WordPress) are asked through it, which is slow, and cached (see `muelle.cache`)
+in `<stateDir>/inventory/<site>.json`: refreshed daily by muelle-inventory.timer, on demand
+with `--refresh`, and when it is missing or older than `MAX_AGE`. A refresh that fails keeps the
+last good inventory, with `error` and the time of the attempt in its `cache` block.
 """
 
-import json
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 from . import helper, protocol, worker
+from .cache import Cache, Clock, Spec, format_time, utcnow
 from .config import Config
 from .index import read_meta
 from .prune import deployed_at
 from .sites import StaticSite, usage
-from .state import utc_now, write_json_atomic
 from .wordpress import WordPressSite
+
+# a day for the timer plus slack: past this a read refreshes the inventory instead of showing it
+MAX_AGE = timedelta(hours=26)
+SPEC = Spec("inventory", MAX_AGE, "muelle-inventory.timer")
 
 TIME = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -60,38 +65,49 @@ def static(config: Config, site: StaticSite) -> dict[str, Any]:
 
 
 def collect(config: Config, name: str) -> dict[str, Any]:
-    """The inventory of site NAME, collected now."""
+    """The kind's own fields of the inventory of site NAME, collected now.
+
+    Raises `helper.HelperError` if a helper cannot be reached."""
     site = config.sites[name]
     if "inventory" not in site.capabilities:
         raise InventoryError(f"site {name} has no inventory")
-    envelope = {"site": name, "kind": site.kind, "generated_at": utc_now()}
     match site:
         case WordPressSite():
-            try:
-                return envelope | helper.request(site, "inventory")
-            except helper.HelperError as e:
-                return envelope | {"error": str(e)}
+            return helper.request(site, "inventory")
         case StaticSite():
-            return envelope | static(config, site)
+            return static(config, site)
         case _:
             raise InventoryError(f"no inventory for sites of kind {site.kind}")
 
 
+def cache(config: Config) -> Cache[dict[str, Any]]:
+    return Cache(config, SPEC)
+
+
+def cached(config: Config) -> list[str]:
+    """The sites whose inventory is cached: those that are not read directly."""
+    return [name for name, site in config.inventoried.items() if not isinstance(site, StaticSite)]
+
+
 def path(config: Config, name: str) -> Path:
-    return config.state_dir / "inventory" / f"{name}.json"
+    return cache(config).path(name)
 
 
-def read(config: Config, name: str) -> dict[str, Any] | None:
-    try:
-        return json.loads(path(config, name).read_text())
-    except OSError, ValueError:
-        return None
-
-
-def get(config: Config, name: str, fresh: bool = False) -> dict[str, Any]:
-    """The cached inventory of NAME; collected (and cached) if FRESH or missing."""
-    if not fresh and (cached := read(config, name)) is not None:
-        return cached
-    inv = collect(config, name)
-    write_json_atomic(path(config, name), inv)
-    return inv
+def get(config: Config, name: str, fresh: bool = False, clock: Clock = utcnow) -> dict[str, Any]:
+    """The inventory of NAME. A cached one is collected first if FRESH, missing or older than `MAX_AGE`."""
+    site = config.sites[name]
+    if "inventory" not in site.capabilities:
+        raise InventoryError(f"site {name} has no inventory")
+    now = clock()
+    envelope: dict[str, Any] = {"site": name, "kind": site.kind}
+    if not isinstance(site, StaticSite):
+        store = cache(config)
+        entry = store.read(name)
+        if fresh or not entry.fresh(now, MAX_AGE):
+            entry = store.refresh(name, lambda: collect(config, name), clock)
+        envelope["generated_at"] = entry.generated_at and format_time(entry.generated_at)
+        envelope["cache"] = entry.describe(now, MAX_AGE)
+        if entry.error:
+            envelope["error"] = entry.error
+        return envelope | (entry.value or {})
+    return envelope | {"generated_at": format_time(now)} | collect(config, name)

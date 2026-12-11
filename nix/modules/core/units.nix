@@ -117,6 +117,27 @@ in
       };
     };
 
+    # the listing hides jobs by age when it is written: rewrite it often enough that a
+    # job of a killed worker, or an old failure, does not stay in it for a day
+    systemd.services.muelle-index = {
+      description = "Rebuild the muelle listing";
+      restartIfChanged = false;
+      environment.MUELLE_CONFIG = "${cfg.configFile}";
+      serviceConfig = hardening // {
+        Type = "oneshot";
+        ExecStart = "${muelle}/bin/muelle index";
+        User = "muelle";
+        Group = "muelle";
+      };
+    };
+    systemd.timers.muelle-index = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnCalendar = "hourly";
+        RandomizedDelaySec = "5m";
+      };
+    };
+
     systemd.services.muelle-inventory = mkIf (inventoried != { }) {
       description = "Refresh muelle's site inventory";
       restartIfChanged = false;

@@ -766,6 +766,7 @@ let
         );
         units = [
           "muelle-prune"
+          "muelle-index"
           "muelle-inventory"
           "muelle-backup"
           "muelle-backup@"
@@ -890,7 +891,17 @@ let
           cacheDir = "/tmp/wp-cli-cache";
         };
       };
-    # static sites have no helper; their inventory is refreshed by the timer anyway
+    testIndexTimer = {
+      expr = {
+        timer = default.systemd.timers.muelle-index.timerConfig.OnCalendar;
+        exec = lib.hasSuffix "/bin/muelle index" default.systemd.services.muelle-index.serviceConfig.ExecStart;
+      };
+      expected = {
+        timer = "hourly";
+        exec = true;
+      };
+    };
+    # static sites have no helper; the timer still runs for them (it drops what is no longer cached)
     testInventoryTimer = {
       expr = {
         helpers = lib.filter (lib.hasPrefix "muelle-site-") (lib.attrNames default.systemd.sockets);

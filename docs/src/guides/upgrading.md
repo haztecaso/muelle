@@ -3,6 +3,34 @@
 Changes to the host configuration needed when updating the flake input.
 Releases not listed need none.
 
+## v4.x: caches and the output of `muelle inventory` and `muelle backups`
+
+The inventories now follow one cache contract
+([ADR 0002](../explanation/decisions/0002-derived-state.md)). No option
+changes; the payload and the action are unchanged. What you may notice:
+
+- **`muelle backups` is stricter.** `stale` and `age_seconds` are computed
+  when you run it, and it also exits 1 when the backup inventory is missing
+  or older than 26 hours. The backup inventory moves to
+  `backups/inventory/<site>.json` and the repository sizes to
+  `backups/repositories/<destination>.json`, in a new format; the old files
+  are deleted by the next refresh. Right after the switch there is no
+  inventory, so it exits 1 until the next backup or
+  `systemctl start muelle-backups-inventory` (switching does not restart the
+  one-shot units).
+- **JSON shape.** In `muelle backups`, each site has a `cache` block
+  (`generated_at`, `attempted_at`, `age_seconds`, `fresh`, `error`) and
+  `destinations.<name>.last_time`; `destinations` (the repositories) is now a
+  map by destination name, each with its own `cache` block, instead of
+  `{generated_at, destinations}`. If a monitoring check parses this output,
+  adapt it; checking the exit code needs no change.
+- **`muelle inventory`:** static sites are read on each call and not cached
+  (`inventory/<site>.json` is gone for them). A WordPress inventory that fails
+  to refresh keeps its last good fields and adds `error`, instead of being
+  replaced by `error` alone; its `cache` block says how old it is.
+- **Listing and job status:** `/status/<id>` shows `success` or `failure` only
+  after the listing already shows the result.
+
 ## v4.x: backups and `registerMysqlBackup`
 
 muelle backs up its WordPress sites itself: see [Backups](backups.md). The

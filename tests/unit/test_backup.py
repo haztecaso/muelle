@@ -186,6 +186,7 @@ def test_run_compacts_only_the_destinations_it_pruned(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(backup, "_compact", lambda c, s: seen.append(sorted(s)) or 0)
     monkeypatch.setattr("muelle.backup_inventory.refresh", lambda *a, **k: {})
+    monkeypatch.setattr("muelle.backup_inventory.refresh_repositories", lambda *a, **k: False)
     stores: dict[str, Any] = {"nas": object(), "cloud": object()}
     assert backup.run(cfg, stores) == 0
     assert seen == [["nas"]]
@@ -230,3 +231,21 @@ def test_delete_orphan_leaves_external_destinations(tmp_path):
     nas = OrphanStore(["wordpress_old_20261201T000000Z"])
     assert backup.delete_orphan(cfg, cast("Any", {"nas": nas}), "wordpress_old") == 0
     assert nas.events == []
+
+
+def test_a_run_of_one_site_refreshes_the_repository_sizes(tmp_path, monkeypatch):
+    from muelle import backup_inventory
+
+    class Repo:
+        def list(self, glob):
+            return []
+
+        def repo_info(self):
+            return {"cache": {"stats": {"total_size": 30, "unique_csize": 20}}}
+
+    cfg = make_config(tmp_path, dests=("nas",))
+    monkeypatch.setattr(backup, "run_site", lambda c, n, s: {"ok": True, "destinations": {"nas": {"ok": True}}})
+    monkeypatch.setattr("muelle.backup_inventory.refresh", lambda *a, **k: {})
+    monkeypatch.setattr(backup, "_compact", lambda c, s: 0)
+    assert backup.run(cfg, cast("Any", {"nas": Repo()}), only="shop") == 0
+    assert backup_inventory.read_repositories(cfg)["nas"]["total_size"] == 30
