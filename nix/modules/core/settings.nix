@@ -31,7 +31,7 @@ in
       readOnly = true;
       # keys are the fields of muelle.config.Config and Site (checked by checks.config-parity)
       default = {
-        inherit (cfg) domain;
+        domain = if cfg.enable then cfg.domain else "";
         base_dir = cfg.baseDir;
         state_dir = cfg.stateDir;
         max_skew = cfg.maxSkew;
@@ -62,6 +62,50 @@ in
               stale_after_hours = cfg.backups.staleAfterHours;
               compact_every_days = cfg.backups.compactEveryDays;
             };
+        executors = lib.mapAttrs (_: e: {
+          inherit (e) socket address;
+          cert = e.certFile;
+          key = e.keyFile;
+          server_cert = e.serverCertFile;
+          insecure = e.insecureTransport;
+        }) cfg.executors;
+        agent =
+          if cfg.agent.enable then
+            {
+              jobs_dir = cfg.agent.jobsDir;
+              inherit (cfg.agent) socket listen workers;
+              cert = cfg.agent.certFile;
+              key = cfg.agent.keyFile;
+              client_cert = cfg.agent.clientCertFile;
+              insecure = cfg.agent.insecureTransport;
+              max_skew = cfg.agent.maxSkew;
+            }
+          else
+            null;
+        previews =
+          if cfg.previews.enable || cfg.agent.previews.enable then
+            let
+              pv = cfg.previews;
+              runs = cfg.agent.previews.enable;
+              # the programs matter on the executor only: the main host's config must not pull their closures
+              pkg = p: if runs then "${p}" else "/nonexistent";
+            in
+            {
+              inherit (pv) executor;
+              scratch_dir = pv.scratchDir;
+              run_dir = pv.runDir;
+              inherit (pv) socket user;
+              web_group = config.services.nginx.group;
+              default_ttl = pv.defaultTtlSeconds;
+              max_ttl = pv.maxTtlSeconds;
+              max_previews = pv.maxPreviews;
+              mariadb = pkg cfg.agent.previews.mariadbPackage;
+              php = pkg cfg.agent.previews.phpPackage;
+              php_ini = pkg cfg.agent.previews.phpIni;
+              nginx = pkg cfg.agent.previews.nginxPackage;
+            }
+          else
+            null;
         # every site of the registry; kinds add their own fields through `settings`
         sites = lib.mapAttrs (
           name: e:
@@ -103,7 +147,7 @@ in
     };
   };
 
-  config = mkIf cfg.enable {
+  config = mkIf (cfg.enable || cfg.agent.enable) {
     # wins over a plain muelle package in systemPackages
     environment.systemPackages = [ (lib.hiPrio cli) ];
   };

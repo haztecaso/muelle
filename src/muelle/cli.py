@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO, Any
 
-from . import backup_inventory, index, inventory, protocol, worker
+from . import backup_inventory, certs, index, inventory, preview_cmd, protocol, worker
 from . import prune as prune_mod
 from .cache import utcnow
 from .config import Config
@@ -250,7 +250,41 @@ def _parser() -> argparse.ArgumentParser:
         "backups", help="backups of each site per destination, as JSON (exit 1 if stale or the last run failed)"
     )
     s.add_argument("site", nargs="?")
+    s = sub.add_parser("preview", help="temporary copies of a site as of a backup (experimental)")
+    psub = s.add_subparsers(dest="preview_command", required=True)
+    ps = psub.add_parser("start", help="start a preview of the latest archive, or of ARCHIVE")
+    ps.add_argument("site")
+    ps.add_argument("archive", nargs="?")
+    ps.add_argument("--destination", help="backup destination (default: the first)")
+    ps.add_argument("--ttl", help="how long it lives, e.g. 90m or 2h (default: the module's)")
+    ps = psub.add_parser("stop", help="stop a preview now")
+    ps.add_argument("label")
+    ps = psub.add_parser("extend", help="let a preview live for another TTL from now")
+    ps.add_argument("label")
+    ps.add_argument("ttl")
+    psub.add_parser("list", help="running previews, with their time left, as JSON")
+    s = sub.add_parser("certs", help="create a self-signed certificate and key for an executor connection")
+    s.add_argument("name", help="file name, e.g. main or agent")
+    s.add_argument(
+        "--host", action="append", default=[], help="DNS name or IP clients connect to (server certificates)"
+    )
+    s.add_argument("--dir", type=Path, default=Path(), help="where to write NAME.crt and NAME.key (default: here)")
+    s.add_argument(
+        "--days",
+        type=int,
+        default=3650,
+        help="validity in days (default 3650: pinned certificates are rotated by hand)",
+    )
     return p
+
+
+def make_certs(name: str, directory: Path, hosts: tuple[str, ...], days: int, out: IO[str]) -> None:
+    try:
+        cert, key = certs.generate(directory, name, days=days, hosts=hosts)
+    except certs.CertError as e:
+        raise CliError(str(e)) from None
+    print(f"{cert}\n{key}", file=out)
+    print(f"keep {key} where only its user reads it; copy {cert} to the other host to pin it", file=sys.stderr)
 
 
 def run(argv: Sequence[str], config: Config, out: IO[str] = sys.stdout) -> int:
@@ -279,11 +313,33 @@ def run(argv: Sequence[str], config: Config, out: IO[str] = sys.stdout) -> int:
                 return show_inventory(config, args.site, args.refresh, args.quiet, out)
             case "backups":
                 return show_backups(config, args.site, out)
-    except CliError as e:
+            case "preview":
+                match args.preview_command:
+                    case "start":
+                        preview_cmd.start(config, args.site, args.archive, args.destination, args.ttl, out)
+                    case "stop":
+                        preview_cmd.stop(config, args.label, out)
+                    case "extend":
+                        preview_cmd.extend(config, args.label, args.ttl, out)
+                    case "list":
+                        preview_cmd.listing(config, out)
+            case "certs":
+                make_certs(args.name, args.dir, tuple(args.host), args.days, out)
+    except (CliError, preview_cmd.PreviewCmdError) as e:
         print(f"muelle: {e}", file=sys.stderr)
         return 1
     return 0
 
 
 def main() -> int:
-    return run(sys.argv[1:], Config.load())
+    argv = sys.argv[1:]
+    if argv[:1] == ["certs"]:
+        # needs no host configuration: it runs anywhere, to prepare a host before its first switch
+        args = _parser().parse_args(argv)
+        try:
+            make_certs(args.name, args.dir, tuple(args.host), args.days, sys.stdout)
+        except CliError as e:
+            print(f"muelle: {e}", file=sys.stderr)
+            return 1
+        return 0
+    return run(argv, Config.load())

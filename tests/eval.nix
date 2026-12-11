@@ -1280,6 +1280,470 @@ let
           maps = 2;
         };
       };
+
+    # no agent and no executors until asked for: nothing else changes
+    testExecutorsOffByDefault = {
+      expr =
+        let
+          c = default;
+        in
+        {
+          executors = c.services.muelle.settings.executors;
+          agent = c.services.muelle.settings.agent;
+          unit = c.systemd.services ? muelle-agent;
+        };
+      expected = {
+        executors = { };
+        agent = null;
+        unit = false;
+      };
+    };
+
+    testAgentOnThisHost =
+      let
+        c = eval { services.muelle.agent.enable = true; };
+        unit = c.systemd.services.muelle-agent;
+      in
+      {
+        expr = {
+          local = c.services.muelle.settings.executors.local;
+          agent = c.services.muelle.settings.agent;
+          user = unit.serviceConfig.User;
+          caps = unit.serviceConfig.CapabilityBoundingSet;
+          failed = failedAssertions { services.muelle.agent.enable = true; };
+        };
+        expected = {
+          local = {
+            socket = "/run/muelle/agent.sock";
+            address = null;
+            cert = null;
+            key = null;
+            server_cert = null;
+            insecure = false;
+          };
+          agent = {
+            jobs_dir = "/var/lib/muelle-agent/jobs";
+            socket = "/run/muelle/agent.sock";
+            listen = null;
+            workers = 4;
+            cert = null;
+            key = null;
+            client_cert = null;
+            insecure = false;
+            max_skew = 300;
+          };
+          user = "muelle";
+          caps = "";
+          failed = [ ];
+        };
+      };
+
+    testAgentListenNeedsCertificates = {
+      expr = failedAssertions {
+        services.muelle.agent = {
+          enable = true;
+          listen = "0.0.0.0:8443";
+        };
+      };
+      expected = [
+        "services.muelle.agent.listen needs certFile, keyFile and clientCertFile (or insecureTransport)"
+      ];
+    };
+
+    testExecutorNeedsOneTarget = {
+      expr = failedAssertions {
+        services.muelle.agent.enable = true;
+        services.muelle.executors.both = {
+          socket = "/s";
+          address = "h:1";
+          insecureTransport = true;
+        };
+        services.muelle.executors.none = { };
+      };
+      expected = [
+        "services.muelle.executors.both: set exactly one of socket and address"
+        "services.muelle.executors.none: set exactly one of socket and address"
+      ];
+    };
+
+    testRemoteExecutorNeedsCertificates = {
+      expr = failedAssertions {
+        services.muelle.agent.enable = true;
+        services.muelle.executors.far.address = "agent.test:8443";
+      };
+      expected = [
+        "services.muelle.executors.far: address needs certFile, keyFile and serverCertFile (or insecureTransport)"
+      ];
+    };
+
+    # previews are off until asked for: no units, no vhost, no config section
+    testPreviewsOffByDefault = {
+      expr =
+        let
+          c = eval (lib.recursiveUpdate wordpress { services.muelle.agent.enable = true; });
+        in
+        {
+          settings = c.services.muelle.settings.previews;
+          vhost = c.services.nginx.virtualHosts ? muelle-previews;
+          units = lib.filter (lib.hasPrefix "muelle-preview") (lib.attrNames c.systemd.services);
+        };
+      expected = {
+        settings = null;
+        vhost = false;
+        units = [ ];
+      };
+    };
+
+    # an executor host runs the agent and the previews without being a muelle host: no
+    # domain, no vhosts, no webhook
+    testExecutorOnlyHost =
+      let
+        bare =
+          (nixosSystem {
+            modules = [
+              muelleModule
+              {
+                nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
+                system.stateVersion = "26.11";
+                services.muelle = {
+                  agent = {
+                    enable = true;
+                    previews.enable = true;
+                  };
+                  backups.destinations.local.repo = "/srv/borg/repo";
+                };
+              }
+            ];
+          }).config;
+      in
+      {
+        expr = {
+          failed = map (a: a.message) (
+            lib.filter (a: !a.assertion && lib.hasPrefix "services.muelle" a.message) bare.assertions
+          );
+          agent = bare.systemd.services ? muelle-agent;
+          units = bare.systemd.services ? "muelle-preview-web@";
+          users =
+            bare.users.users ? muelle && bare.users.users ? muelle-backup && bare.users.users ? muelle-preview;
+          # nothing of the deploy receiver
+          noWebhook = !(bare.systemd.services ? webhook);
+          noVhosts = bare.services.nginx.virtualHosts == { };
+          domain = bare.services.muelle.settings.domain;
+          cli = lib.any (p: p.name == "muelle") bare.environment.systemPackages;
+        };
+        expected = {
+          failed = [ ];
+          agent = true;
+          units = true;
+          users = true;
+          noWebhook = true;
+          noVhosts = true;
+          domain = "";
+          cli = true;
+        };
+      };
+
+    # serving previews is the main host's job: it needs the muelle host
+    testPreviewsNeedTheMainHost =
+      let
+        msgs =
+          (nixosSystem {
+            modules = [
+              muelleModule
+              {
+                nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
+                system.stateVersion = "26.11";
+                services.muelle.previews.enable = true;
+              }
+            ];
+          }).config.assertions;
+      in
+      {
+        expr = map (a: a.message) (
+          lib.filter (
+            a: !a.assertion && lib.hasPrefix "services.muelle.previews needs services.muelle.enable" a.message
+          ) msgs
+        );
+        expected = [ "services.muelle.previews needs services.muelle.enable: it serves the previews" ];
+      };
+
+    testPreviewsOnOneHost =
+      let
+        c = eval (
+          lib.recursiveUpdate wordpress {
+            services.muelle.backups.destinations.nas = {
+              repo = "ssh://u@nas.test/./r";
+              passphraseFile = "/run/secrets/pass";
+              sshKeyFile = "/run/secrets/key";
+            };
+            services.muelle.agent.enable = true;
+            services.muelle.agent.previews.enable = true;
+            services.muelle.previews.enable = true;
+            services.nginx.enable = true;
+          }
+        );
+        svc = n: c.systemd.services."muelle-preview-${n}@".serviceConfig;
+        unit = n: c.systemd.services."muelle-preview-${n}@";
+        vhost = c.services.nginx.virtualHosts.muelle-previews;
+        loc = vhost.locations."/";
+        pv = c.services.muelle.settings.previews;
+      in
+      {
+        expr = {
+          failed = failedAssertions { };
+          settings = {
+            inherit (pv)
+              executor
+              scratch_dir
+              run_dir
+              socket
+              user
+              web_group
+              default_ttl
+              max_ttl
+              max_previews
+              ;
+            programs = lib.all (p: lib.hasPrefix "/nix/store/" p) [
+              pv.mariadb
+              pv.php
+              pv.php_ini
+              pv.nginx
+            ];
+          };
+          # the archive is mounted by the backup identity, with only what mounting needs
+          store = {
+            inherit (svc "store")
+              User
+              CapabilityBoundingSet
+              AmbientCapabilities
+              ;
+            credentials = svc "store" ? LoadCredential && lib.length (svc "store").LoadCredential == 2;
+            sandboxed = svc "store" ? ProtectSystem || svc "store" ? PrivateTmp;
+            unmounts = lib.hasSuffix "umount -l /var/lib/muelle-preview/%i/mnt" (svc "store").ExecStopPost;
+          };
+          overlaySandboxed = svc "overlay" ? ProtectSystem || svc "overlay" ? PrivateTmp;
+          # what runs the site's code has no network and no other address family than unix
+          php = {
+            inherit (svc "php")
+              User
+              PrivateNetwork
+              RestrictAddressFamilies
+              CapabilityBoundingSet
+              ;
+          };
+          noNetwork = lib.all (n: (svc n).PrivateNetwork) [
+            "db"
+            "import"
+            "php"
+            "web"
+          ];
+          neverRestarted = lib.all (n: !(unit n).restartIfChanged && !(unit n).stopIfChanged) [
+            "store"
+            "overlay"
+            "db"
+            "import"
+            "php"
+            "web"
+          ];
+          target = c.systemd.targets."muelle-preview@".requires;
+          helper = {
+            socket = c.systemd.sockets.muelle-preview-helper.socketConfig;
+            service = c.systemd.services."muelle-preview-helper@".serviceConfig.StandardInput;
+          };
+          sweep = c.systemd.timers.muelle-preview-sweep.timerConfig.OnUnitActiveSec;
+          vhost = {
+            serverName = vhost.serverName;
+            proxy = loc.proxyPass;
+            https = vhost.forceSSL;
+            banner = lib.hasInfix "sub_filter '</body>'" loc.extraConfig;
+            origin = lib.hasInfix "sub_filter '//$upstream_http_x_muelle_origin' '//$host'" loc.extraConfig;
+            csp = lib.hasInfix "proxy_hide_header Content-Security-Policy;" loc.extraConfig;
+            identity = lib.hasInfix ''proxy_set_header Accept-Encoding "";'' loc.extraConfig;
+            noindex = lib.hasInfix "noindex" loc.extraConfig;
+            bannerLocation = vhost.locations ? "= /__muelle/banner.js";
+          };
+          users = {
+            preview = c.users.users.muelle-preview.isSystemUser;
+          };
+          tmpfiles = lib.filter (lib.hasInfix "muelle-preview") c.systemd.tmpfiles.rules;
+        };
+        expected = {
+          failed = [ ];
+          settings = {
+            executor = "local";
+            scratch_dir = "/var/lib/muelle-preview";
+            run_dir = "/run/muelle/preview";
+            socket = "/run/muelle/preview.sock";
+            user = "muelle-preview";
+            web_group = "nginx";
+            default_ttl = 3600;
+            max_ttl = 86400;
+            max_previews = 3;
+            programs = true;
+          };
+          store = {
+            User = "muelle-backup";
+            CapabilityBoundingSet = [ "CAP_SYS_ADMIN" ];
+            AmbientCapabilities = [ "CAP_SYS_ADMIN" ];
+            credentials = true;
+            sandboxed = false;
+            unmounts = true;
+          };
+          overlaySandboxed = false;
+          php = {
+            User = "muelle-preview";
+            PrivateNetwork = true;
+            RestrictAddressFamilies = [ "AF_UNIX" ];
+            CapabilityBoundingSet = "";
+          };
+          noNetwork = true;
+          neverRestarted = true;
+          target = [
+            "muelle-preview-store@%i.service"
+            "muelle-preview-overlay@%i.service"
+            "muelle-preview-db@%i.service"
+            "muelle-preview-import@%i.service"
+            "muelle-preview-php@%i.service"
+            "muelle-preview-web@%i.service"
+          ];
+          helper = {
+            socket = {
+              ListenStream = "/run/muelle/preview.sock";
+              Accept = true;
+              SocketUser = "root";
+              SocketGroup = "muelle";
+              SocketMode = "0660";
+              MaxConnections = 4;
+            };
+            service = "socket";
+          };
+          sweep = "1min";
+          vhost = {
+            serverName = ''"~^(?<muelle_label>[a-z0-9]+(-[a-z0-9]+)*-[0-9a-f]{6})\.muelle\.test$"'';
+            proxy = "http://unix:/run/muelle/preview/$muelle_label/web.sock:";
+            https = true;
+            banner = true;
+            origin = true;
+            csp = true;
+            identity = true;
+            noindex = true;
+            bannerLocation = true;
+          };
+          users.preview = true;
+          tmpfiles = [
+            "d /var/lib/muelle-preview 0755 root root -"
+            "d /var/lib/muelle-preview/records 0755 root root -"
+          ];
+        };
+      };
+
+    testPreviewAssertions = {
+      expr =
+        let
+          bad = lib.recursiveUpdate wordpress {
+            services.muelle.previews.enable = true;
+            services.muelle.previews.executor = "far";
+            services.muelle.executors.far = {
+              address = "agent.test:8443";
+              insecureTransport = true;
+            };
+            services.muelle.agent.previews.enable = true;
+          };
+        in
+        lib.sort (a: b: a < b) (failedAssertions bad);
+      expected = [
+        "services.muelle.agent.previews needs services.muelle.agent.enable"
+        "services.muelle.agent.previews needs services.muelle.backups.destinations: it mounts archives"
+        "services.muelle.executors.far.dataAddress is required to serve its previews"
+        "services.muelle.previews needs services.muelle.backups.destinations"
+      ];
+    };
+
+    testPreviewsOnAnotherHost =
+      let
+        main = eval (
+          lib.recursiveUpdate wordpress {
+            services.muelle.backups.destinations.nas.repo = "/r";
+            services.muelle.previews.enable = true;
+            services.muelle.previews.executor = "far";
+            services.muelle.executors.far = {
+              address = "agent.test:8443";
+              dataAddress = "agent.test:8444";
+              certFile = "/run/keys/main.crt";
+              keyFile = "/run/keys/main.key";
+              serverCertFile = "/run/keys/agent.crt";
+            };
+          }
+        );
+        agent = eval {
+          services.muelle.backups.destinations.nas.repo = "/r";
+          services.muelle.agent = {
+            enable = true;
+            listen = "0.0.0.0:8443";
+            certFile = "/run/keys/agent.crt";
+            keyFile = "/run/keys/agent.key";
+            clientCertFile = "/run/keys/main.crt";
+            previews = {
+              enable = true;
+              dataListen = "0.0.0.0:8444";
+            };
+          };
+          services.nginx.enable = true;
+        };
+        loc = main.services.nginx.virtualHosts.muelle-previews.locations."/";
+        data = agent.services.nginx.virtualHosts.muelle-previews-data;
+      in
+      {
+        expr = {
+          mainFailed = lib.filter (m: !(lib.hasInfix "no site has backups" m)) (
+            map (a: a.message) (
+              lib.filter (a: !a.assertion && lib.hasPrefix "services.muelle" a.message) main.assertions
+            )
+          );
+          proxy = loc.proxyPass;
+          pinned = lib.all (s: lib.hasInfix s loc.extraConfig) [
+            "proxy_ssl_certificate /run/keys/main.crt;"
+            "proxy_ssl_certificate_key /run/keys/main.key;"
+            "proxy_ssl_trusted_certificate /run/keys/agent.crt;"
+            "proxy_ssl_verify on;"
+            "proxy_ssl_name agent.test;"
+          ];
+          # the main host carries no unit of a preview
+          mainUnits = lib.filter (lib.hasPrefix "muelle-preview") (lib.attrNames main.systemd.services);
+          mainPrograms = main.services.muelle.settings.previews.php;
+          data = {
+            listen = map (l: { inherit (l) addr port ssl; }) data.listen;
+            client = lib.hasInfix "ssl_verify_client on;" data.extraConfig;
+            pin = lib.hasInfix "ssl_client_certificate /run/keys/main.crt;" data.extraConfig;
+            upstream = data.locations."/".proxyPass;
+          };
+          agentFailed = lib.filter (m: !(lib.hasInfix "no site has backups" m)) (
+            map (a: a.message) (
+              lib.filter (a: !a.assertion && lib.hasPrefix "services.muelle" a.message) agent.assertions
+            )
+          );
+        };
+        expected = {
+          mainFailed = [ ];
+          proxy = "https://agent.test:8444";
+          pinned = true;
+          mainUnits = [ ];
+          mainPrograms = "/nonexistent";
+          data = {
+            listen = [
+              {
+                addr = "0.0.0.0";
+                port = 8444;
+                ssl = true;
+              }
+            ];
+            client = true;
+            pin = true;
+            upstream = "http://unix:/run/muelle/preview/$muelle_label/web.sock:";
+          };
+          agentFailed = [ ];
+        };
+      };
   };
 in
 {
@@ -1290,6 +1754,21 @@ in
       (eval (
         lib.recursiveUpdate wordpress {
           services.muelle.backups.destinations.local.repo = "/var/lib/borg-test";
+          services.muelle.agent = {
+            enable = true;
+            listen = "127.0.0.1:8443";
+            certFile = "/run/keys/agent.crt";
+            keyFile = "/run/keys/agent.key";
+            clientCertFile = "/run/keys/main.crt";
+          };
+          services.muelle.executors.far = {
+            address = "agent.test:8443";
+            certFile = "/run/keys/main.crt";
+            keyFile = "/run/keys/main.key";
+            serverCertFile = "/run/keys/agent.crt";
+          };
+          services.muelle.agent.previews.enable = true;
+          services.muelle.previews.enable = true;
         }
       )).services.muelle.settings;
 }

@@ -1,6 +1,6 @@
 [project]
 name = "muelle"
-version = "4.4.0"
+version = "4.5.0"
 description = "Pull-based CI/CD for static sites on a NixOS host"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -8,8 +8,12 @@ dependencies = []
 
 [project.scripts]
 muelle = "muelle.cli:main"
+muelle-agent = "muelle.agentd:main"
 muelle-backup = "muelle.backup:main"
 muelle-client = "muelle.client:main"
+muelle-preview-helper = "muelle.previewd:main"
+muelle-preview-step = "muelle.preview_steps:main"
+muelle-preview-sweep = "muelle.previewd:sweep_main"
 muelle-receive = "muelle.receive:main"
 muelle-site-helper = "muelle.helper:main"
 

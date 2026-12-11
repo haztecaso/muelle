@@ -82,6 +82,66 @@ no backups and assumes nothing of this section):
   key makes the deletions of an append-only session permanent: check the
   repository's transaction log first.
 
+## Executors and the agent
+
+Only with `services.muelle.agent.enable` (otherwise muelle runs no agent). An
+executor host does not need `services.muelle.enable`: with the agent alone it gets
+the `muelle` and `muelle-backup` users, the state directories, the config and the
+admin CLI, and no webhook, vhost or site.
+
+- The system user and group `muelle` exist (muelle creates them) and the
+  agent's unit runs as that user. `/run/muelle` is created by systemd.
+- With `agent.listen`, the host's firewall lets the main host reach that port
+  (muelle opens none), and `agent.certFile`, `keyFile` and `clientCertFile` are
+  files outside the Nix store, readable by the `muelle` user. The same holds on
+  the main host for `executors.<name>.certFile`, `keyFile` and `serverCertFile`.
+- When nginx uses those keys (`agent.previews.dataListen` on an executor, the
+  pinned `proxy_ssl_*` of a remote executor on the main host), the key is also
+  readable by the `nginx` group: `nginx -t` runs as the `nginx` user before it
+  starts. With agenix that is `group = "nginx"; mode = "0440"`.
+- An executor that serves previews restores from the borg repositories itself,
+  so it has its own `passphraseFile` and `sshKeyFile` (decryptable by that
+  host), as in the backups section above.
+- Clocks agree within `agent.maxSkew` seconds: the agent refuses a job whose
+  timestamp is farther from its own clock.
+- Pinned certificates are valid until their expiry date; rotating them is the
+  operator's job.
+
+## Backup previews
+
+Only with `services.muelle.agent.previews.enable`, on the executor host
+(experimental):
+
+- The kernel offers FUSE (`/dev/fuse`) and overlayfs, and the host runs systemd
+  with cgroup v2 (`PrivateNetwork`, `RuntimeMaxSec`, template units). No setuid
+  `fusermount` is needed: the mount unit holds `CAP_SYS_ADMIN` only.
+- borg is a version with `--bypass-lock` (1.2 or later; muelle installs
+  `pkgs.borgbackup`) and `mount` support (FUSE bindings, as nixpkgs builds it).
+- The host has the backup `destinations` and their secrets (the same options and
+  credentials as for backups, `muelle-backup` user included), because the archive
+  is mounted on that host. A host that only runs previews needs `destinations`
+  and no backed-up site, and it does not need to be a muelle host
+  (`services.muelle.enable`).
+- The system user and group `muelle-preview` are free. Everything of a preview
+  is under `/var/lib/muelle-preview` (writable layers and databases: space for
+  what WordPress writes while the preview lives, plus its database) and
+  `/run/muelle/preview`.
+- MariaDB, PHP and nginx for previews are their own packages
+  (`agent.previews.mariadbPackage`, `phpPackage`, `nginxPackage`), apart from the
+  host's. `services.mysql` is not used and no host database is touched.
+- With `agent.previews.dataListen`, `services.nginx` is enabled and the host's
+  firewall lets the main host reach that port.
+
+On the main host, with `services.muelle.previews.enable`:
+
+- `acmeHost` covers `*.<domain>` (as for the other previews): a preview is
+  served at `<label>.<domain>`.
+- The main host's nginx reaches the previews: the sockets under
+  `/run/muelle/preview` when the executor is this host (the `nginx` user must be
+  in the `nginx` group, which it is by default), or `executors.<name>.dataAddress`.
+  For an executor on another host that name is a DNS name in the agent
+  certificate's SAN (`muelle certs --host`).
+
 ## Certificates and DNS
 
 muelle declares no ACME certificates and no DNS records; it only names

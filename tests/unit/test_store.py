@@ -74,3 +74,28 @@ def test_archive_info_and_repo_info():
     assert store(run).archive_info("n")["stats"] == {"original_size": 5}
     assert store(run).repo_info()["cache"]["stats"] == {"unique_csize": 3}
     assert run.calls[0][0][-1] == "ssh://u@h.test/./r::n"
+
+
+def test_mount_command_is_read_only_foreground_and_does_not_hold_the_repository_lock():
+    cmd, env = store(Run()).mount_command("wordpress_blog_20261211T043730Z", Path("/mnt/x"))
+    assert cmd == [
+        "borg", "--bypass-lock", "mount", "-f", "-o", "allow_other",
+        "ssh://u@h.test/./r::wordpress_blog_20261211T043730Z", "/mnt/x",
+    ]  # fmt: skip
+    assert env == {"BORG_PASSCOMMAND": "cat x"}
+    assert "-o" in cmd and "rw" not in cmd
+
+
+def test_extract_runs_in_the_destination():
+    run = Run()
+    store(run).extract("n", Path("/dest"), ["srv/w/a/wp-config.php"])
+    cmd, kw = run.calls[0]
+    assert cmd == ["borg", "extract", "ssh://u@h.test/./r::n", "srv/w/a/wp-config.php"]
+    assert kw["cwd"] == Path("/dest")
+    with pytest.raises(BorgError, match="no such archive"):
+        store(Run("", rc=2, err="no such archive")).extract("n", Path("/dest"))
+
+
+def test_mount_command_can_own_every_file():
+    cmd, _ = store(Run()).mount_command("n", Path("/mnt/x"), owner=(990, 991))
+    assert cmd[cmd.index("-o") + 1] == "allow_other,uid=990,gid=991"

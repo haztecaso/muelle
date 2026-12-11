@@ -3,6 +3,24 @@
 Changes to the host configuration needed when updating the flake input.
 Releases not listed need none.
 
+## v4.5.0: executors and backup previews
+
+New, off by default, and experimental: `services.muelle.executors`,
+`services.muelle.agent` and `services.muelle.previews` (see
+[Backup previews and executors](backup-previews.md)). Nothing changes until
+you set them: no unit, user, vhost or config section is added. The payload and
+the action are unchanged.
+
+Two things differ even if you do not use them:
+
+- `muelle-backup@`, `muelle-backup-orphan@`, `muelle-backup.timer` and the
+  inventory units are now declared only when a site has backups; before, they
+  existed (and idled) with `backups.destinations` alone. A host that only
+  runs previews has destinations and no backed-up site.
+- `muelle certs` is a new admin command.
+- A host that only sets `agent.enable` (an executor) no longer needs
+  `services.muelle.enable`; hosts that set both are unchanged.
+
 ## v4.x: caches and the output of `muelle inventory` and `muelle backups`
 
 The inventories now follow one cache contract

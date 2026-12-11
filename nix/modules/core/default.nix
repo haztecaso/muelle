@@ -15,6 +15,8 @@ in
     ./registry.nix
     ./helper.nix
     ./backups.nix
+    ./executors.nix
+    ./previews.nix
     ./settings.nix
     ./units.nix
   ];
@@ -70,7 +72,8 @@ in
     };
   };
 
-  config = mkIf cfg.enable {
+  # an executor host (`agent.enable`) needs the user and the state directories, not the rest
+  config = mkIf (cfg.enable || cfg.agent.enable) {
     users.users.muelle = {
       isSystemUser = true;
       group = "muelle";
@@ -79,7 +82,6 @@ in
     users.groups.muelle = { };
 
     systemd.tmpfiles.rules = [
-      "d ${cfg.baseDir} 0755 muelle muelle -"
       "d ${cfg.stateDir} 0755 muelle muelle -"
       "d ${cfg.stateDir}/status 0755 muelle muelle 30d"
       "d ${cfg.stateDir}/spool 0700 muelle muelle -"
@@ -89,6 +91,9 @@ in
       "d ${cfg.stateDir}/index 0755 muelle muelle -"
       "d ${cfg.stateDir}/inventory 0750 muelle muelle -"
     ]
-    ++ lib.mapAttrsToList (name: _: "d ${cfg.baseDir}/${name} 0755 muelle muelle -") deployable;
+    ++ lib.optionals cfg.enable (
+      [ "d ${cfg.baseDir} 0755 muelle muelle -" ]
+      ++ lib.mapAttrsToList (name: _: "d ${cfg.baseDir}/${name} 0755 muelle muelle -") deployable
+    );
   };
 }

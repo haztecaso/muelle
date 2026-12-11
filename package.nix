@@ -1,5 +1,6 @@
 {
   lib,
+  openssl,
   python314Packages,
 }:
 let
@@ -25,9 +26,10 @@ python314Packages.buildPythonApplication {
 
   build-system = [ python314Packages.uv-build ];
 
-  nativeCheckInputs = with python314Packages; [
-    pytestCheckHook
-    hypothesis
+  nativeCheckInputs = [
+    openssl
+    python314Packages.pytestCheckHook
+    python314Packages.hypothesis
   ];
 
   pythonImportsCheck = [ "muelle" ];
