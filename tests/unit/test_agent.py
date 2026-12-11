@@ -1,4 +1,5 @@
 import shutil
+import socket
 import ssl
 import threading
 import time
@@ -160,6 +161,34 @@ def test_mutual_tls(agent: Agent, tmp_path: Path) -> None:
             client(pin="other").submit("echo", {})
         assert agent.jobs.unfinished() == []
         assert len(list(agent.jobs.root.glob("*.json"))) == 1
+
+
+@pytestmark_tls
+def test_a_refused_peer_is_one_line_in_the_journal(
+    agent: Agent, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name in ("agent", "main"):
+        certs.generate(tmp_path, name, hosts=("127.0.0.1",) if name == "agent" else ())
+    server = serve_tls(
+        agent, "127.0.0.1", 0, server_context(tmp_path / "agent.crt", tmp_path / "agent.key", tmp_path / "main.crt")
+    )
+    port = server.server_address[1]
+    ctx = ssl.create_default_context(cafile=str(tmp_path / "agent.crt"))  # no client certificate
+    for _ in serving(server):
+        with (
+            pytest.raises(OSError),
+            socket.create_connection(("127.0.0.1", port), timeout=2) as raw,
+            ctx.wrap_socket(raw, server_hostname="127.0.0.1") as tls,
+        ):
+            tls.sendall(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+            tls.recv(1)
+        deadline = time.monotonic() + 3
+        err = ""
+        while "refused" not in err and time.monotonic() < deadline:
+            err += capsys.readouterr().err
+            time.sleep(0.05)
+    assert err.count("\n") == 1 and err.startswith("muelle-agent: refused a connection from 127.0.0.1: "), err
+    assert "Traceback" not in err
 
 
 def test_address_needs_a_port() -> None:

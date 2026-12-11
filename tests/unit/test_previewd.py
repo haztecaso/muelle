@@ -43,8 +43,8 @@ class FakeHost:
         self.unmounted.append(path)
         self.mounts.discard(path)
 
-    def journal(self, label: str) -> str:
-        return "journal of " + label
+    def diagnose(self, layout: Layout) -> str:
+        return f"{layout.units[-1]} failed:\nwhy"
 
     def wait_serving(self, layout: Layout, timeout: float) -> bool:
         return self.serving
@@ -112,9 +112,11 @@ def test_up_is_idempotent(daemon: Previewd, host: FakeHost) -> None:
     assert [c for c in host.calls if c[0] == "start"] == [("start", "muelle-preview@bk20261211043730-blog.target")]
 
 
-def test_a_failed_start_cleans_up_and_reports_the_journal(daemon: Previewd, host: FakeHost, cfg: PreviewConfig) -> None:
+def test_a_failed_start_cleans_up_and_names_the_unit_that_failed(
+    daemon: Previewd, host: FakeHost, cfg: PreviewConfig
+) -> None:
     host.start_rc = 1
-    with pytest.raises(ActionError, match="did not start: boom\njournal of bk20261211043730-blog"):
+    with pytest.raises(ActionError, match=r"did not start: muelle-preview-store@bk\d+-blog.service failed:\nwhy"):
         daemon.up(raw())
     layout = Layout(cfg, "bk20261211043730-blog")
     assert not layout.scratch.exists() and not layout.run.exists() and not layout.record.exists()

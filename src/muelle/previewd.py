@@ -52,7 +52,7 @@ class Host(Protocol):
     def prepare(self, layout: Layout, user: str, group: str) -> None: ...
     def mounted(self, path: Path) -> bool: ...
     def umount(self, path: Path) -> None: ...
-    def journal(self, label: str) -> str: ...
+    def diagnose(self, layout: Layout) -> str: ...
     def active_labels(self) -> set[str]: ...
     def wait_serving(self, layout: Layout, timeout: float) -> bool: ...
 
@@ -103,14 +103,25 @@ class SystemHost:
     def umount(self, path: Path) -> None:
         subprocess.run(["umount", "-l", str(path)], check=False, capture_output=True)  # noqa: S607
 
-    def journal(self, label: str) -> str:
+    def _tail(self, unit: str, lines: int = 8) -> str:
         r = subprocess.run(
-            ["journalctl", "--no-pager", "-n", "30", "-u", f"muelle-preview-*@{label}.service"],  # noqa: S607
+            ["journalctl", "--no-pager", "-o", "cat", "-n", str(lines), "-u", unit],  # noqa: S607
             capture_output=True,
             text=True,
             check=False,
         )
-        return r.stdout
+        return r.stdout.strip()
+
+    def diagnose(self, layout: Layout) -> str:
+        """Why a start failed: the first unit that failed, in start order, and its own last lines.
+        The units after it fail only because they depend on it, and systemctl's message for that
+        ("A dependency job failed") names none of them. With nothing failed, the web side's lines."""
+        listed = self.systemctl("list-units", "--plain", "--no-legend", "--all", "--state=failed", *layout.units)
+        failed = [u for u in reversed(layout.units) if u in listed.stdout]
+        if not failed:
+            return "\n".join(self._tail(u) for u in (layout.units[0], layout.units[1])).strip()
+        also = f"\n(then failed: {', '.join(u.split('@')[0] for u in failed[1:])})" if failed[1:] else ""
+        return f"{failed[0]} failed:\n{self._tail(failed[0])}{also}"
 
     def active_labels(self) -> set[str]:
         r = self.systemctl("list-units", "--plain", "--no-legend", "--all", "muelle-preview@*.target")
@@ -159,14 +170,11 @@ class Previewd:
             layout.status.chmod(0o644)
             started = self.host.systemctl("start", layout.target, timeout=START_TIMEOUT)
             if started.returncode:
-                raise ActionError(
-                    f"preview {params.label} did not start: "
-                    f"{started.stderr.strip()[-300:]}\n{self.host.journal(params.label)[-1500:]}"
-                )
+                why = self.host.diagnose(layout) or started.stderr.strip()[-300:]
+                raise ActionError(f"preview {params.label} did not start: {why}")
             if not self.host.wait_serving(layout, SERVE_TIMEOUT):
                 raise ActionError(
-                    f"preview {params.label} started but its web server did not listen\n"
-                    f"{self.host.journal(params.label)[-1500:]}"
+                    f"preview {params.label} started but its web server did not listen\n{self.host.diagnose(layout)}"
                 )
         except BaseException:
             self.down(params.label)

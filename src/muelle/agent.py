@@ -24,6 +24,7 @@ import json
 import re
 import socketserver
 import ssl
+import sys
 import time
 import traceback
 from collections.abc import Callable, Mapping
@@ -211,8 +212,21 @@ def server_context(cert: Path, key: Path, trusted_client: Path) -> ssl.SSLContex
     return ctx
 
 
+class TlsServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        """A peer that fails the handshake (no client certificate, one we do not pin, a port scan) is
+        one line in the journal; a bug in a handler keeps its traceback."""
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (ssl.SSLError, ConnectionError, TimeoutError)):
+            print(f"muelle-agent: refused a connection from {client_address[0]}: {exc}", file=sys.stderr)
+        else:
+            super().handle_error(request, client_address)
+
+
 def serve_tls(agent: Agent, host: str, port: int, ctx: ssl.SSLContext) -> ThreadingHTTPServer:
-    server = ThreadingHTTPServer((host, port), handler_for(agent))
+    server = TlsServer((host, port), handler_for(agent))
     server.daemon_threads = True
     # the handshake happens on the first read, in the request's own thread: a slow client cannot stall accept
     server.socket = ctx.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)

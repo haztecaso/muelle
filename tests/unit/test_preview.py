@@ -90,6 +90,8 @@ def test_prelude_goes_first_and_quotes(cfg: PreviewConfig) -> None:
     assert f"define('DB_HOST', 'localhost:{layout.db_socket}');" in prelude
     assert "define('WP_HOME', 'https://bk20261211043730-blog.muelle.test');" in prelude
     assert "define('DISALLOW_FILE_MODS', true);" in prelude
+    # the original's redefinitions are not logged on every request, and only until the must-use plugin loads
+    assert preview.QUIET_REDEFINES in prelude and preview.MU_PLUGIN.count("restore_error_handler();") == 1
     out = preview.with_prelude("<?php\ndefine('DB_NAME', 'wp');\n", prelude)
     assert out.startswith("<?php\n// muelle preview prelude\n")
     assert out.endswith("define('DB_NAME', 'wp');\n")

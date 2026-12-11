@@ -239,11 +239,17 @@ def status_json(record: Record) -> str:
 # --- generated files -------------------------------------------------------
 
 PRELUDE_MARK = "// muelle preview prelude"
+QUIET_REDEFINES = (
+    "set_error_handler(function ($n, $s) {"
+    " return (bool) preg_match('/^Constant \\w+ already defined/', $s); }, E_WARNING);"
+)
 
 
 def wp_prelude(params: Params, layout: Layout) -> str:
     """PHP that goes first in wp-config.php: constants defined here win over the original's
-    (a second define() only warns), so the original file is never parsed or edited."""
+    (a second define() only warns), so the original file is never parsed or edited. The warning
+    would fill the journal on every request, so a handler drops just that one until the
+    must-use plugin, which loads after wp-config.php, takes the handler off again."""
     q = lambda v: "'" + str(v).replace("\\", "\\\\").replace("'", "\\'") + "'"  # noqa: E731
     url = f"https://{params.public_host}"
     consts = {
@@ -259,7 +265,7 @@ def wp_prelude(params: Params, layout: Layout) -> str:
         "COOKIE_DOMAIN": "false",
         "FORCE_SSL_ADMIN": "false",
     }
-    lines = [PRELUDE_MARK]
+    lines = [PRELUDE_MARK, QUIET_REDEFINES]
     for name, value in consts.items():
         lines.append(f"define({q(name)}, {value if value in ('true', 'false') else q(value)});")
     lines.append("$_SERVER['HTTPS'] = 'on';")
@@ -285,6 +291,7 @@ MU_PLUGIN = """<?php
 /* Plugin Name: muelle backup preview
  * A preview is temporary and cut off from the network: nothing it does leaves the host, so people keep
  * the permissions they have on the real site. This only stops mail and automatic updates. */
+restore_error_handler(); // the prelude's, which hid the original wp-config.php redefining its constants
 foreach (['pre_wp_mail' => '__return_true', 'automatic_updater_disabled' => '__return_true'] as $hook => $fn) {
     add_filter($hook, $fn);
 }
