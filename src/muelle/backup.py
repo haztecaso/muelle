@@ -4,19 +4,27 @@
 walks the sites in series. A failure of one site or destination is recorded and
 the run goes on. Per site: the helper (as the site's user) switches maintenance
 mode and dumps the database into the site's spool; `BackupStore.create` archives
-the site's root and the dump; host-side destinations are pruned; the result is
-written to `<stateDir>/backups/<site>.run.json`. A lock per destination, taken
-before maintenance mode, keeps concurrent runs from waiting on each other in it.
+the site's root and the dump; host-side destinations are pruned (the site's
+archives only); the result is written to `<stateDir>/backups/<site>.run.json`.
+At the end of a run a pruned destination is compacted if `compactEveryDays`
+have passed since its last compaction (`<stateDir>/backups/_compact.json`). A lock per
+destination, taken before maintenance mode, keeps concurrent runs from waiting
+on each other in it.
+
+`muelle-backup orphan <kind>_<site>` (`muelle-backup-orphan@<kind>_<site>.service`)
+deletes the archives of a site that is no longer backed up: retention never
+reaches them.
 """
 
 import fcntl
+import json
 import os
 import shlex
 import sys
 import traceback
 from collections.abc import Callable, Generator, Iterable, Mapping
 from contextlib import contextmanager, suppress
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -96,6 +104,7 @@ def _archive(
         if backups.destinations[dest].prune == "host":
             try:
                 store.prune(archive_glob(site), backups.retention)
+                entry["pruned"] = True
             except BorgError as e:
                 entry["prune_error"] = str(e)
     except BorgError as e:
@@ -177,9 +186,12 @@ def run(config: Config, stores: Mapping[str, BackupStore], only: str | None = No
         print(f"muelle-backup: site {only} has no backup", file=sys.stderr)
         return 1
     failed = 0
+    pruned: set[str] = set()
     for name in names:
         try:
-            ok = run_site(config, name, stores)["ok"]
+            result = run_site(config, name, stores)
+            ok = result["ok"]
+            pruned |= {d for d, entry in result["destinations"].items() if entry.get("pruned")}
         except Exception:
             traceback.print_exc()
             ok = False
@@ -189,6 +201,80 @@ def run(config: Config, stores: Mapping[str, BackupStore], only: str | None = No
             backup_inventory.refresh(config, name, stores)
         except Exception:
             traceback.print_exc()
+    failed += _compact(config, {d: stores[d] for d in sorted(pruned)})
+    return 1 if failed else 0
+
+
+def _compact_path(config: Config) -> Path:
+    return config.state_dir / "backups" / "_compact.json"
+
+
+def _compacted(config: Config) -> dict[str, str]:
+    try:
+        return json.loads(_compact_path(config).read_text())
+    except OSError, ValueError:
+        return {}
+
+
+def _record_compact(config: Config, dest: str, now: datetime) -> None:
+    write_json_atomic(_compact_path(config), {**_compacted(config), dest: now.strftime(STAMP)})
+
+
+def _compact(config: Config, stores: Mapping[str, BackupStore], now: Callable[[], datetime] = _now) -> int:
+    """Compacts each of STORES not compacted in the last `compact_every_days`; returns how many failed.
+
+    Compacting only frees space, so skipping it is safe: the garbage waits for the next due run."""
+    if config.backups is None:
+        return 0
+    every = timedelta(days=config.backups.compact_every_days)
+    failed = 0
+    for dest, store in stores.items():
+        try:
+            with locked(config.state_dir, [dest]):
+                last = _compacted(config).get(dest)
+                if last and now() - datetime.strptime(last, STAMP).replace(tzinfo=UTC) < every:
+                    continue
+                store.compact()
+                _record_compact(config, dest, now())
+        except (BorgError, ValueError) as e:
+            print(f"muelle-backup: compact {dest}: {e}", file=sys.stderr)
+            failed += 1
+    return failed
+
+
+def delete_orphan(config: Config, stores: Mapping[str, BackupStore], key: str) -> int:
+    """Deletes the archives of orphan KEY (`<kind>_<site>`) in the destinations pruned by the host.
+
+    Only what `backup_inventory.orphans` reports can go: a configured site, or a
+    name that matches nothing, is refused. Destinations with `prune = "external"`
+    are left alone (their key is not meant to delete); the exit status is 1 if
+    any destination failed."""
+    from . import backup_inventory
+
+    if config.backups is None:
+        raise BackupError("no backup destinations configured")
+    host = {d: s for d, s in stores.items() if config.backups.destinations[d].prune == "host"}
+    failed = 0
+    with locked(config.state_dir, host):
+        for dest, store in host.items():
+            try:
+                found = backup_inventory.orphans(config, store)
+                if key not in found:
+                    print(f"muelle-backup: {dest}: no orphan archives for {key}", file=sys.stderr)
+                    continue
+                store.delete(backup_inventory.orphan_glob(key))
+                store.compact()
+                _record_compact(config, dest, _now())
+                print(f"muelle-backup: {dest}: deleted {len(found[key])} archives of {key}", file=sys.stderr)
+            except BorgError as e:
+                print(f"muelle-backup: {dest}: {e}", file=sys.stderr)
+                failed += 1
+    for dest in set(stores) - set(host):
+        print(f"muelle-backup: {dest}: prune is external, not touched", file=sys.stderr)
+    try:
+        backup_inventory.refresh_all(config, stores)
+    except Exception:
+        traceback.print_exc()
     return 1 if failed else 0
 
 
@@ -199,6 +285,7 @@ def main() -> int:
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("run", help="back up the sites").add_argument("site", nargs="?")
     sub.add_parser("inventory", help="refresh the backup inventory")
+    sub.add_parser("orphan", help="delete the archives of a site no longer backed up").add_argument("key")
     args = p.parse_args()
     config = Config.load()
     if config.backups is None:
@@ -206,6 +293,8 @@ def main() -> int:
     stores = make_stores(config, Path(os.environ.get("CREDENTIALS_DIRECTORY", "/nonexistent")))
     if args.command == "run":
         return run(config, stores, args.site)
+    if args.command == "orphan":
+        return delete_orphan(config, stores, args.key)
     from . import backup_inventory
 
     return backup_inventory.refresh_all(config, stores)

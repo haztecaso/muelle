@@ -739,9 +739,11 @@ let
               yearly = 0;
             };
             stale_after_hours = 36;
+            compact_every_days = 7;
           };
           units = [
             "muelle-backup"
+            "muelle-backup-orphan@"
             "muelle-backup@"
             "muelle-backups-inventory"
           ];
@@ -767,6 +769,7 @@ let
           "muelle-inventory"
           "muelle-backup"
           "muelle-backup@"
+          "muelle-backup-orphan@"
           "muelle-backups-inventory"
         ];
       in

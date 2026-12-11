@@ -59,6 +59,7 @@ class Backups:
     destinations: dict[str, Destination]
     retention: Retention
     stale_after_hours: int
+    compact_every_days: int
 
     @classmethod
     def from_json(cls, data: dict[str, Any], what: str) -> Self:

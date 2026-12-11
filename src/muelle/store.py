@@ -28,6 +28,8 @@ class BackupStore(Protocol):
     def archive_info(self, name: str) -> dict[str, Any]: ...
     def repo_info(self) -> dict[str, Any]: ...
     def prune(self, glob: str, retention: Retention) -> None: ...
+    def compact(self) -> None: ...
+    def delete(self, glob: str) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -75,4 +77,11 @@ class BorgStore:
         if not keep:
             raise BorgError("retention keeps nothing: refusing to prune")
         self._borg("prune", "-a", glob, *keep, self.repo)
+
+    def compact(self) -> None:
+        """Frees the space of deleted archives: the costliest operation on a remote, so once per run, not per prune."""
         self._borg("compact", self.repo)
+
+    def delete(self, glob: str) -> None:
+        """Deletes every archive matching GLOB (the space is freed by `compact`)."""
+        self._borg("delete", "-a", glob, self.repo)

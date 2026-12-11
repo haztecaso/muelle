@@ -91,10 +91,55 @@ plugin.
 ## Pruning
 
 `prune = "host"` (default): after each backup muelle prunes the site's
-archives in that destination with `retention`, then compacts. `prune =
-"external"`: muelle never prunes it; use an append-only key and prune from
-a trusted machine, so a compromised web host cannot delete its own backups
-(see the [host contract](../explanation/host-contract.md#backups)).
+archives in that destination with `retention`. Pruning only marks space as
+free; `borg compact` returns it, and it is the costliest operation on a
+remote repository, so muelle compacts once at the end of a run, and only if
+`compactEveryDays` (7 by default, 0: after every run) have passed since the
+last time. A failed backup is not pruned, so a site that fails for weeks
+keeps its old archives until it succeeds again.
+
+`prune = "external"`: muelle never prunes or compacts it; use an append-only
+key and prune from a trusted machine, so a compromised web host cannot delete
+its own backups (see the [host contract](../explanation/host-contract.md#backups)).
+
+### Pruning an external destination
+
+The repository is shared by every site and `retention` is per site, so
+**always** pass `-a` with the site's glob. Without it, `borg prune` applies
+the retention to the whole repository: `--keep-daily 7` keeps seven daily
+archives in total, and deletes the rest of every site.
+
+```sh
+# one command per site, with the same retention as the host would use
+borg prune -a 'wordpress_blog_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z' \
+  --keep-within 1d --keep-daily 7 --keep-weekly 4 --keep-monthly 12 "$REPO"
+borg compact "$REPO"   # separate step, from the full-access key
+```
+
+The glob spells out the timestamp so that `wordpress_blog_*` cannot match the
+archives of a site named `blog-2`. Check `muelle backups` for the names
+(`last` of each destination). With borg 1.x, look at the repository's
+transaction log before the first prune after an append-only session (see the
+host contract).
+
+## Removed sites (orphans)
+
+Retention only reaches the sites muelle backs up. When a site is removed from
+the configuration (or its `backup.enable` is turned off), its archives stay
+in the repository. `muelle backups` lists them in
+`destinations.<name>.orphans`, by `<kind>_<site>`, with the number of
+archives and the last one (refreshed daily and after `muelle-backup
+orphan`). Names that are not exactly `<kind>_<site>_<timestamp>` are never
+reported. Nothing deletes them on its own: when you do not need them any
+more,
+
+```sh
+systemctl start muelle-backup-orphan@wordpress_blog
+```
+
+deletes the archives of `wordpress_blog` in every destination pruned by the
+host and compacts it. Destinations with `prune = "external"` are not touched:
+delete there from a trusted machine with `borg delete -a <glob>`.
 
 ## The inventory
 

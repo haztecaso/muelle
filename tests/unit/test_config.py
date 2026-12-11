@@ -108,6 +108,7 @@ def test_backups_section_loads(config: Config) -> None:
         },
         "retention": {"within": "1d", "daily": 7, "weekly": 4, "monthly": 12, "yearly": 0},
         "stale_after_hours": 36,
+        "compact_every_days": 7,
     }
     wp = WORDPRESS | {"capabilities": ["inventory", "backup"]}
     c = Config.from_json(raw(config, {"wp": wp}) | {"backups": backups})

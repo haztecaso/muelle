@@ -60,6 +60,7 @@ in
                   ;
               };
               stale_after_hours = cfg.backups.staleAfterHours;
+              compact_every_days = cfg.backups.compactEveryDays;
             };
         # every site of the registry; kinds add their own fields through `settings`
         sites = lib.mapAttrs (

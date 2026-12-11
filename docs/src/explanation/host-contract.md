@@ -63,7 +63,7 @@ no backups and assumes nothing of this section):
   writes only to `<stateDir>/backups` and `/var/lib/muelle-backup` (borg's
   cache). A repository at a local path must be writable by the unit
   (`ReadWritePaths` of `systemd.services.muelle-backup`, of
-  `"muelle-backup@"` and of `muelle-backups-inventory`).
+  `"muelle-backup@"`, `"muelle-backup-orphan@"` and `muelle-backups-inventory`).
 - `services.mysql.package` provides `mysqldump`/`mariadb-dump`, which
   `wp db export` runs in the helper of a WordPress site, as the site's user,
   with the credentials of `wp-config.php` (a password or the unix socket). A
