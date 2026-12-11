@@ -24,6 +24,7 @@ from typing import IO, Any
 
 from . import backup_inventory, index, inventory, protocol, worker
 from . import prune as prune_mod
+from .cache import utcnow
 from .config import Config
 from .sites import Site
 from .state import utc_now
@@ -179,6 +180,8 @@ def prune(config: Config, sites: list[str], out: IO[str]) -> None:
 def show_inventory(config: Config, site: str | None, fresh: bool, quiet: bool, out: IO[str]) -> int:
     names = [_site(config, site, config.inventoried, "has no inventory")] if site else list(config.inventoried)
     result = {name: inventory.get(config, name, fresh=fresh) for name in names}
+    if fresh and not site:
+        inventory.cache(config).gc(inventory.cached(config))  # the timer's run: also drops removed sites
     if not quiet:
         json.dump(result, out, indent=2)
         out.write("\n")
@@ -190,20 +193,25 @@ def show_inventory(config: Config, site: str | None, fresh: bool, quiet: bool, o
 
 def show_backups(config: Config, site: str | None, out: IO[str]) -> int:
     names = [_site(config, site, config.backed_up, "has no backup")] if site else sorted(config.backed_up)
-    sites = {name: backup_inventory.read(config, name) for name in names}
-    try:
-        repos = json.loads((config.state_dir / "backups" / "_destinations.json").read_text())
-    except OSError, ValueError:
-        repos = None
-    json.dump({"sites": sites, "destinations": repos}, out, indent=2)
+    now = utcnow()
+    sites = {name: backup_inventory.read_view(config, name, now) for name in names}
+    json.dump({"sites": sites, "destinations": backup_inventory.read_repositories(config, now)}, out, indent=2)
     out.write("\n")
-    stale = [n for n, inv in sites.items() if inv is None or inv.get("stale")]
-    failed = [n for n, inv in sites.items() if n not in stale and _last_run_failed(inv)]
+    unknown = [n for n, v in sites.items() if not v["cache"]["fresh"]]
+    stale = [n for n, v in sites.items() if n not in unknown and v["stale"]]
+    failed = [n for n, v in sites.items() if n not in unknown + stale and _last_run_failed(v)]
+    if unknown:
+        hours = int(backup_inventory.MAX_AGE.total_seconds() // 3600)
+        print(
+            f"muelle: the backup inventory of {', '.join(unknown)} is missing or older than {hours}h "
+            "(muelle-backups-inventory.timer is not refreshing it)",
+            file=sys.stderr,
+        )
     if stale:
         print(f"muelle: no recent backup for {', '.join(stale)}", file=sys.stderr)
     if failed:
         print(f"muelle: the last backup run failed for {', '.join(failed)}", file=sys.stderr)
-    return 1 if stale or failed else 0
+    return 1 if unknown or stale or failed else 0
 
 
 def _last_run_failed(inventory: dict[str, Any] | None) -> bool:

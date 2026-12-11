@@ -171,6 +171,8 @@ in
       # the backup user writes through its group
       "d ${cfg.stateDir}/backups 0775 muelle muelle-backup -"
       "d ${cfg.stateDir}/backups/locks 0770 muelle muelle-backup -"
+      "d ${cfg.stateDir}/backups/inventory 0775 muelle muelle-backup -"
+      "d ${cfg.stateDir}/backups/repositories 0775 muelle muelle-backup -"
       "d ${bcfg.spoolDir} 0755 root root -"
     ]
     ++ lib.mapAttrsToList (

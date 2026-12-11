@@ -348,9 +348,10 @@
         # static: read directly
         out = json.loads(machine.succeed("muelle inventory demo --refresh"))
         assert [s["slot"] for s in out["demo"]["slots"]][:2] == ["prod", "next"], out
-        # the timer's service covers every site
+        # the timer's service refreshes what is cached (WordPress); static sites are never cached
         machine.succeed("systemctl start muelle-inventory.service")
-        machine.succeed("test -f /var/lib/muelle/inventory/prodonly.json")
+        machine.succeed("jq -e '.cache.fresh and .data.core' /var/lib/muelle/inventory/blog.json")
+        machine.fail("test -e /var/lib/muelle/inventory/prodonly.json /var/lib/muelle/inventory/demo.json")
         # only the muelle group may connect; only whitelisted actions run
         sock = "UNIX-CONNECT:/run/muelle/site/blog.sock"
         machine.fail(f"echo '{{\"action\": \"inventory\"}}' | runuser -u nobody -- socat - {sock}")
@@ -383,9 +384,12 @@
         # one site by hand: the instance runs the same code; two archives now
         machine.succeed("systemctl start muelle-backup@blog.service")
         machine.succeed("muelle backups blog | jq -e '.sites.blog.destinations.local.archives == 2'")
-        # inventory unit refreshes the repository sizes
+        # a run of one site also refreshes the repository sizes
+        machine.succeed("muelle backups | jq -e '.destinations.local.total_size > 0 and .destinations.local.cache.fresh'")
+        # the inventory unit refreshes them too, and drops nothing that still exists
         machine.succeed("systemctl start muelle-backups-inventory.service")
-        machine.succeed("muelle backups | jq -e '.destinations.destinations.local.total_size > 0'")
+        machine.succeed("muelle backups | jq -e '.destinations.local.total_size > 0'")
+        machine.succeed("test -f /var/lib/muelle/backups/inventory/blog.json")
         # a site already in maintenance mode is backed up and left in it
         machine.succeed(f"runuser -u wpwp -- wp --path={root} maintenance-mode activate")
         machine.succeed("systemctl start muelle-backup@blog.service")
