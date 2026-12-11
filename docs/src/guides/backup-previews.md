@@ -57,12 +57,14 @@ cannot have previews.
 - **No network.** php-fpm and the database run without any: mail is not sent,
   payment and webhook calls fail, plugins cannot phone home or purge a CDN.
   Features that need an outside service will not work in a preview.
-- **Mostly read-only.** The generated configuration sets `DISALLOW_FILE_MODS`,
-  `DISALLOW_FILE_EDIT`, `AUTOMATIC_UPDATER_DISABLED` and `DISABLE_WP_CRON`, and
-  a must-use plugin removes the capabilities to edit content, upload, install,
-  update and manage options. The real guarantee is the other one: the archive is
-  mounted read-only, writes land in a scratch layer that is deleted with the
-  preview, and nothing leaves the host.
+- **Same permissions as on the real site, but nothing is kept.** You see the
+  same menus, pages and theme panels as your user does there, and you can save
+  changes in the admin, but they land in a scratch layer and a database that are
+  deleted with the preview: the archive is mounted read-only and nothing leaves
+  the host. A preview is for looking, not for restoring: a restore always starts
+  from the archive, never from a preview. The generated configuration sets
+  `DISALLOW_FILE_MODS`, `DISALLOW_FILE_EDIT`, `AUTOMATIC_UPDATER_DISABLED` and
+  `DISABLE_WP_CRON`, and a must-use plugin turns off mail.
 - **URLs** in the site are rewritten to the preview's host in HTML, CSS, JS and
   JSON, so links and assets keep working.
 - The **content security policy** of the site is hidden in a preview: the banner

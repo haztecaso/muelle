@@ -283,20 +283,11 @@ def db_name(wp_config: str) -> str:
 
 MU_PLUGIN = """<?php
 /* Plugin Name: muelle backup preview
- * A preview is temporary and cut off from the network; this only makes it read-mostly for people. */
+ * A preview is temporary and cut off from the network: nothing it does leaves the host, so people keep
+ * the permissions they have on the real site. This only stops mail and automatic updates. */
 foreach (['pre_wp_mail' => '__return_true', 'automatic_updater_disabled' => '__return_true'] as $hook => $fn) {
     add_filter($hook, $fn);
 }
-add_filter('user_has_cap', function ($caps) {
-    $denied = '/^(edit_|delete_|install_|update_|upload_files|manage_options|import|export'
-        . '|create_users|promote_users|remove_users)/';
-    foreach (array_keys($caps) as $cap) {
-        if (preg_match($denied, $cap)) {
-            $caps[$cap] = false;
-        }
-    }
-    return $caps;
-}, 99);
 """
 
 
