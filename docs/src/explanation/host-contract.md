@@ -95,6 +95,13 @@ admin CLI, and no webhook, vhost or site.
   (muelle opens none), and `agent.certFile`, `keyFile` and `clientCertFile` are
   files outside the Nix store, readable by the `muelle` user. The same holds on
   the main host for `executors.<name>.certFile`, `keyFile` and `serverCertFile`.
+- When nginx uses those keys (`agent.previews.dataListen` on an executor, the
+  pinned `proxy_ssl_*` of a remote executor on the main host), the key is also
+  readable by the `nginx` group: `nginx -t` runs as the `nginx` user before it
+  starts. With agenix that is `group = "nginx"; mode = "0440"`.
+- An executor that serves previews restores from the borg repositories itself,
+  so it has its own `passphraseFile` and `sshKeyFile` (decryptable by that
+  host), as in the backups section above.
 - Clocks agree within `agent.maxSkew` seconds: the agent refuses a job whose
   timestamp is farther from its own clock.
 - Pinned certificates are valid until their expiry date; rotating them is the
