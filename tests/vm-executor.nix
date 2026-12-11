@@ -175,7 +175,7 @@ in
     root = "/var/www/wordpress/wp.test"
     spool = "/var/lib/muelle-backup-spool/blog"
     archive = "wordpress_blog_20261211T013000Z"
-    label = "bk20261211013000-blog"
+    label = "blog-8874b8"
     host = f"{label}.muelle.test"
 
     with subtest("an archive on the executor"):

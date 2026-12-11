@@ -47,7 +47,8 @@ validates every parameter and writes files that *static template units* read;
 no request value reaches a command line.
 
 **What a preview is.** `muelle-preview@<label>.target`, where the label is
-`bk<archive timestamp>-<site>` (also the first DNS label of its URL):
+`<site>-<hash of the archive>` (six hex digits; also the first DNS label of its
+URL, so it is short and the same for the same archive):
 
 1. the archive, `borg mount`ed read-only by the backup identity (`CAP_SYS_ADMIN`
    only), with every file owned by the preview user;

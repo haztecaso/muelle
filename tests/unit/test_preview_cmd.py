@@ -45,7 +45,7 @@ class FakeHelper(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
             def handle(self) -> None:
                 req = json.loads(self.rfile.readline())
                 outer.requests.append(req)
-                if req["action"] == "down" and req["params"]["label"] == "bk20261211043730-missing":
+                if req["action"] == "down" and req["params"]["label"] == "missing-6cb3b5":
                     out: dict[str, Any] = {"ok": False, "error": "no such preview"}
                 else:
                     out = {"ok": True, "result": {"echo": req, "public_host": "h.m.test"}}
@@ -75,7 +75,7 @@ def test_start_sends_what_the_site_says_and_nothing_else(config: Config, local: 
     assert req["params"] == {
         "site": "shop", "archive": "wordpress_shop_20261211T043730Z", "destination": "cloud",
         "root": "/srv/w/shop.test", "spool": str(tmp_path / "spool"),
-        "public_host": "bk20261211043730-shop.m.test", "origin_host": "shop.test", "ttl": 7200,
+        "public_host": "shop-0130f6.m.test", "origin_host": "shop.test", "ttl": 7200,
     }  # fmt: skip
     assert json.loads(out.getvalue())["url"] == "https://h.m.test/"
 
@@ -113,16 +113,16 @@ def test_start_needs_previews(config: Config) -> None:
 
 
 def test_stop_extend_list_and_helper_errors(config: Config, local: FakeHelper) -> None:
-    preview_cmd.stop(config, "bk20261211043730-shop", io.StringIO())
-    preview_cmd.extend(config, "bk20261211043730-shop", "30m", io.StringIO())
+    preview_cmd.stop(config, "shop-0130f6", io.StringIO())
+    preview_cmd.extend(config, "shop-0130f6", "30m", io.StringIO())
     preview_cmd.listing(config, io.StringIO())
     assert [(r["action"], r["params"]) for r in local.requests] == [
-        ("down", {"label": "bk20261211043730-shop"}),
-        ("extend", {"label": "bk20261211043730-shop", "seconds": 1800}),
+        ("down", {"label": "shop-0130f6"}),
+        ("extend", {"label": "shop-0130f6", "seconds": 1800}),
         ("list", {}),
     ]
     with pytest.raises(preview_cmd.PreviewCmdError, match="no such preview"):
-        preview_cmd.stop(config, "bk20261211043730-missing", io.StringIO())
+        preview_cmd.stop(config, "missing-6cb3b5", io.StringIO())
 
 
 @pytest.mark.parametrize(("text", "seconds"), [("90", 90), ("90s", 90), ("15m", 900), ("2h", 7200), ("1d", 86400)])

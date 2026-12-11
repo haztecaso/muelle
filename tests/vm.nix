@@ -415,7 +415,7 @@
         # a mounted archive must not stop the next backup: no repository lock is held
         out = json.loads(machine.succeed(f"muelle preview start blog {archive} --ttl 10m"))
         label, host = out["label"], out["public_host"]
-        assert re.fullmatch(r"bk\d{14}-blog", label) and host == f"{label}.muelle.test", out
+        assert re.fullmatch(r"blog-[0-9a-f]{6}", label) and host == f"{label}.muelle.test", out
         assert out["url"] == f"https://{host}/" and out["state"] == "ready", out
         curl = f"curl -sk --resolve {host}:443:127.0.0.1"
         # the site as of the backup answers, behind the proxy that adds the banner

@@ -25,13 +25,16 @@ def cfg(tmp_path: Path) -> PreviewConfig:
 def raw(**over: Any) -> dict[str, Any]:
     return {
         "site": "blog", "archive": ARCHIVE, "destination": "nas", "root": "/var/www/blog",
-        "spool": "/var/lib/muelle-backup-spool/blog", "public_host": "bk20261211043730-blog.muelle.test",
+        "spool": "/var/lib/muelle-backup-spool/blog", "public_host": "blog-deba29.muelle.test",
         "origin_host": "blog.test", "ttl": 3600,
     } | over  # fmt: skip
 
 
-def test_label_is_the_archive_timestamp_and_the_site() -> None:
-    assert preview.label_for("blog", ARCHIVE) == "bk20261211043730-blog"
+def test_label_is_the_site_and_a_hash_of_the_archive() -> None:
+    assert preview.label_for("blog", ARCHIVE) == "blog-deba29"
+    assert preview.label_for("blog", ARCHIVE) == preview.label_for("blog", ARCHIVE)  # the same URL every time
+    assert preview.label_for("blog", "wordpress_blog_20261211T043731Z") != "blog-deba29"
+    assert preview.LABEL.fullmatch("my-blog-deba29") and not preview.LABEL.fullmatch("blog")
 
 
 @pytest.mark.parametrize(
@@ -51,7 +54,7 @@ def test_label_refuses(site: str, archive: str) -> None:
 
 def test_params_validate(cfg: PreviewConfig) -> None:
     p = Params.validate(raw(), cfg, {"nas"})
-    assert (p.label, p.root, p.ttl) == ("bk20261211043730-blog", Path("/var/www/blog"), 3600)
+    assert (p.label, p.root, p.ttl) == ("blog-deba29", Path("/var/www/blog"), 3600)
 
 
 @pytest.mark.parametrize(
@@ -66,7 +69,7 @@ def test_params_validate(cfg: PreviewConfig) -> None:
         {"ttl": 10**7},
         {"ttl": True},
         {"public_host": "evil.test"},
-        {"public_host": "bk20261211043730-blog.x y"},
+        {"public_host": "blog-deba29.x y"},
         {"origin_host": "a b"},
         {"site": 5},
     ],
@@ -88,7 +91,7 @@ def test_prelude_goes_first_and_quotes(cfg: PreviewConfig) -> None:
     layout = Layout(cfg, params.label)
     prelude = preview.wp_prelude(params, layout)
     assert f"define('DB_HOST', 'localhost:{layout.db_socket}');" in prelude
-    assert "define('WP_HOME', 'https://bk20261211043730-blog.muelle.test');" in prelude
+    assert "define('WP_HOME', 'https://blog-deba29.muelle.test');" in prelude
     assert "define('DISALLOW_FILE_MODS', true);" in prelude
     # the original's redefinitions are not logged on every request, and only until the must-use plugin loads
     assert preview.QUIET_REDEFINES in prelude and preview.MU_PLUGIN.count("restore_error_handler();") == 1

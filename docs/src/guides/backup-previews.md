@@ -27,8 +27,8 @@ Then:
 muelle preview start blog                 # the latest archive known, in the first destination
 muelle preview start blog wordpress_blog_20261211T043730Z --ttl 2h --destination nas
 muelle preview list                       # label, archive, time left (as JSON)
-muelle preview extend bk20261211043730-blog 1h
-muelle preview stop bk20261211043730-blog
+muelle preview extend blog-deba29 1h
+muelle preview stop blog-deba29
 ```
 
 `start` prints the URL, `https://<label>.<domain>/`, behind `gateVhost`
@@ -38,9 +38,11 @@ preview. `--ttl` defaults to `previews.defaultTtlSeconds` (1 h) and is capped by
 `previews.maxTtlSeconds` (24 h); `extend` counts from now. A timer checks every
 minute, so an expired preview may live up to a minute longer.
 
-The preview of an archive has the label `bk<timestamp of the archive>-<site>`;
-the first DNS label of a hostname is at most 63 characters, so long site names
-cannot have previews.
+The preview of an archive has the label `<site>-<six hex digits>`, a hash of the
+archive's name: the same archive always gets the same URL, so starting it twice
+finds the first one, and the date of the backup is in the banner. The first DNS
+label of a hostname is at most 63 characters, so site names longer than 56 cannot
+have previews.
 
 ## What you get, and what you do not
 

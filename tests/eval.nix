@@ -1619,7 +1619,7 @@ let
           };
           sweep = "1min";
           vhost = {
-            serverName = ''"~^(?<muelle_label>bk[0-9]{14}-[a-z0-9]+(-[a-z0-9]+)*)\.muelle\.test$"'';
+            serverName = ''"~^(?<muelle_label>[a-z0-9]+(-[a-z0-9]+)*-[0-9a-f]{6})\.muelle\.test$"'';
             proxy = "http://unix:/run/muelle/preview/$muelle_label/web.sock:";
             https = true;
             banner = true;

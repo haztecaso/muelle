@@ -155,6 +155,8 @@ class Previewd:
         params = Params.validate(raw, self.cfg, self.destinations)
         layout = Layout(self.cfg, params.label)
         if (existing := preview.read_record(layout.record)) is not None:
+            if existing.archive != params.archive:  # two archives with the same short hash
+                raise ActionError(f"preview {existing.label} is of another archive: stop it first")
             if existing.state != "ready":
                 raise ActionError(f"preview {existing.label} is {existing.state}")
             return existing.view(self.clock()) | {"existing": True}
@@ -235,9 +237,7 @@ class Previewd:
             if record.view(now)["expired"]:
                 self.down(label)
                 removed.append(label)
-        orphans = {p.name for p in self.cfg.scratch_dir.glob("bk*-*") if p.is_dir()} | {
-            p.name for p in self.cfg.run_dir.glob("bk*-*") if p.is_dir()
-        }
+        orphans = {p.name for d in (self.cfg.scratch_dir, self.cfg.run_dir) for p in d.iterdir() if p.is_dir()}
         for label in sorted((orphans | self.host.active_labels()) - set(known)):
             if LABEL.fullmatch(label):
                 self.down(label)

@@ -12,7 +12,7 @@ What a preview is, bottom up (every piece is a unit of `muelle-preview@<label>.t
   payments, phone-home) leaves the host (`-php@`);
 - an nginx instance on a unix socket that the host's nginx proxies to (`-web@`).
 
-The *label* names it everywhere (`bk<archive timestamp>-<site>`: also the first
+The *label* names it everywhere (`<site>-<hash of the archive>`: also the first
 DNS label of its URL). This module is the pure part: validation, labels, the
 generated files and the records. `previewd` does the privileged part and
 `preview_steps` the unit steps.
@@ -21,6 +21,7 @@ A preview's record (`<scratch>/records/<label>.json`) is a *record* in the sense
 of ADR 0002: what is left of it is computed when read (`remaining`).
 """
 
+import hashlib
 import json
 import re
 import shlex
@@ -35,18 +36,20 @@ from .state import write_json_atomic
 
 NAME = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 ARCHIVE = re.compile(rf"(?P<kind>wordpress)_(?P<site>{NAME})_(?P<stamp>\d{{8}}T\d{{6}}Z)")
-LABEL = re.compile(rf"bk\d{{14}}-{NAME}")
+LABEL_HASH = 6  # hex digits: short, and a collision (1 in 16 million per pair) is caught when starting
+LABEL = re.compile(rf"{NAME}-[0-9a-f]{{{LABEL_HASH}}}")
 HOST = re.compile(r"[a-z0-9]+(?:[.-][a-z0-9]+)*")
 MIN_TTL = 60
 STATES = ("starting", "ready")
 
 
 def label_for(site: str, archive: str) -> str:
-    """The label of SITE's preview of ARCHIVE: DNS-safe, so at most 63 characters."""
+    """The label of SITE's preview of ARCHIVE: DNS-safe (at most 63 characters) and always the same for
+    the same archive, so that starting it twice finds the first one. The date is in the banner."""
     m = ARCHIVE.fullmatch(archive)
     if not m or m["site"] != site:
         raise ActionError(f"archive {archive!r} is not a wordpress archive of site {site!r}")
-    label = f"bk{re.sub(r'\D', '', m['stamp'])}-{site}"
+    label = f"{site}-{hashlib.sha256(archive.encode()).hexdigest()[:LABEL_HASH]}"
     if len(label) > 63:
         raise ActionError(f"site name {site!r} is too long for a preview host name")
     return label

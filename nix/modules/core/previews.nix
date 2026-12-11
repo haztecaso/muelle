@@ -169,7 +169,7 @@ let
     add_header Cache-Control "no-store" always;
   '';
 
-  labelRegex = "bk[0-9]{14}-[a-z0-9]+(-[a-z0-9]+)*";
+  labelRegex = "[a-z0-9]+(-[a-z0-9]+)*-[0-9a-f]{6}";
 in
 {
   options.services.muelle.previews = {

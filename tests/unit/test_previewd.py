@@ -85,7 +85,7 @@ def daemon(cfg: PreviewConfig, host: FakeHost, clock: Clock) -> Previewd:
 
 
 def raw(site: str = "blog", stamp: str = "20261211T043730Z", **over: Any) -> dict[str, Any]:
-    label = f"bk{stamp.replace('T', '').rstrip('Z')}-{site}"
+    label = preview.label_for(site, f"wordpress_{site}_{stamp}")
     return {
         "site": site, "archive": f"wordpress_{site}_{stamp}", "destination": "nas", "root": f"/var/www/{site}",
         "spool": f"/var/lib/muelle-backup-spool/{site}", "public_host": f"{label}.muelle.test",
@@ -95,7 +95,7 @@ def raw(site: str = "blog", stamp: str = "20261211T043730Z", **over: Any) -> dic
 
 def test_up_starts_the_target_and_records_it(daemon: Previewd, host: FakeHost, cfg: PreviewConfig) -> None:
     result = daemon.up(raw())
-    label = "bk20261211043730-blog"
+    label = "blog-deba29"
     assert host.calls == [("start", f"muelle-preview@{label}.target")]
     assert (result["state"], result["remaining"], result["existing"]) == ("ready", 3600, False)
     layout = Layout(cfg, label)
@@ -109,16 +109,26 @@ def test_up_is_idempotent(daemon: Previewd, host: FakeHost) -> None:
     daemon.up(raw())
     again = daemon.up(raw())
     assert again["existing"] is True
-    assert [c for c in host.calls if c[0] == "start"] == [("start", "muelle-preview@bk20261211043730-blog.target")]
+    assert [c for c in host.calls if c[0] == "start"] == [("start", "muelle-preview@blog-deba29.target")]
+
+
+def test_two_archives_with_the_same_label_do_not_share_a_preview(
+    daemon: Previewd, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    daemon.up(raw())
+    monkeypatch.setattr(preview, "label_for", lambda site, archive: "blog-deba29")
+    with pytest.raises(ActionError, match="is of another archive: stop it first"):
+        daemon.up(raw(stamp="20261211T050000Z"))
+    assert daemon.up(raw())["existing"] is True
 
 
 def test_a_failed_start_cleans_up_and_names_the_unit_that_failed(
     daemon: Previewd, host: FakeHost, cfg: PreviewConfig
 ) -> None:
     host.start_rc = 1
-    with pytest.raises(ActionError, match=r"did not start: muelle-preview-store@bk\d+-blog.service failed:\nwhy"):
+    with pytest.raises(ActionError, match=r"did not start: muelle-preview-store@blog-[0-9a-f]{6}.service failed:\nwhy"):
         daemon.up(raw())
-    layout = Layout(cfg, "bk20261211043730-blog")
+    layout = Layout(cfg, "blog-deba29")
     assert not layout.scratch.exists() and not layout.run.exists() and not layout.record.exists()
     assert ("stop", *layout.units, layout.target) in host.calls
 
@@ -127,7 +137,7 @@ def test_a_web_server_that_never_listens_fails_the_start(daemon: Previewd, host:
     host.serving = False
     with pytest.raises(ActionError, match="did not listen"):
         daemon.up(raw())
-    assert not Layout(cfg, "bk20261211043730-blog").record.exists()
+    assert not Layout(cfg, "blog-deba29").record.exists()
 
 
 def test_previews_are_limited(daemon: Previewd) -> None:
@@ -147,7 +157,7 @@ def test_down_waits_for_the_units_before_removing_anything(
     daemon: Previewd, host: FakeHost, cfg: PreviewConfig
 ) -> None:
     daemon.up(raw())
-    layout = Layout(cfg, "bk20261211043730-blog")
+    layout = Layout(cfg, "blog-deba29")
     daemon.down(layout.label)
     stop = [c for c in host.calls if c[0] == "stop"]
     # one call naming every service and the target: systemctl then waits for all of them
@@ -161,7 +171,7 @@ def test_down_waits_for_the_units_before_removing_anything(
 
 def test_down_removes_what_up_created(daemon: Previewd, host: FakeHost, cfg: PreviewConfig) -> None:
     daemon.up(raw())
-    layout = Layout(cfg, "bk20261211043730-blog")
+    layout = Layout(cfg, "blog-deba29")
     (layout.upper / "wp-config.php").write_text("x")
     assert daemon.down(layout.label) == {"label": layout.label, "stopped": True}
     assert not layout.scratch.exists() and not layout.run.exists() and not layout.record.exists()
@@ -170,7 +180,7 @@ def test_down_removes_what_up_created(daemon: Previewd, host: FakeHost, cfg: Pre
 
 def test_down_never_deletes_through_a_mount(daemon: Previewd, host: FakeHost, cfg: PreviewConfig) -> None:
     daemon.up(raw())
-    layout = Layout(cfg, "bk20261211043730-blog")
+    layout = Layout(cfg, "blog-deba29")
     (layout.mnt / "precious").write_text("archive")
     host.mounts = {layout.mnt}
     with pytest.raises(ActionError, match="still in use"):
@@ -179,7 +189,7 @@ def test_down_never_deletes_through_a_mount(daemon: Previewd, host: FakeHost, cf
     assert (layout.mnt / "precious").exists()
 
 
-@pytest.mark.parametrize("label", ["../etc", "bk1-x", "BK20261211043730-blog", 5, None])
+@pytest.mark.parametrize("label", ["../etc", "blog-xyz", "blog", "BLOG-deba29", "blog-deba2", "blog-deba29-", 5, None])
 def test_down_validates_the_label(daemon: Previewd, label: object) -> None:
     with pytest.raises(ActionError, match="invalid preview label"):
         daemon.down(label)
@@ -187,7 +197,7 @@ def test_down_validates_the_label(daemon: Previewd, label: object) -> None:
 
 def test_extend_moves_expiry_from_now_and_is_capped(daemon: Previewd, clock: Clock, cfg: PreviewConfig) -> None:
     daemon.up(raw())
-    label = "bk20261211043730-blog"
+    label = "blog-deba29"
     clock.now = datetime(2026, 12, 11, 12, 30, tzinfo=UTC)
     view = daemon.extend(label, 3600)
     assert (view["expires"], view["remaining"]) == ("2026-12-11T13:30:00Z", 3600)
@@ -195,7 +205,7 @@ def test_extend_moves_expiry_from_now_and_is_capped(daemon: Previewd, clock: Clo
     with pytest.raises(ActionError, match="seconds must be between"):
         daemon.extend(label, 10**9)
     with pytest.raises(ActionError, match="no running preview"):
-        daemon.extend("bk20261211043730-gone", 600)
+        daemon.extend("gone-a90530", 600)
 
 
 def test_list_computes_remaining_when_read(daemon: Previewd, clock: Clock) -> None:
@@ -210,17 +220,17 @@ def test_sweep_stops_expired_previews_and_orphans(
 ) -> None:
     daemon.up(raw())
     daemon.up(raw("shop", ttl=7200))
-    orphan = Layout(cfg, "bk20261201000000-gone")
+    orphan = Layout(cfg, "gone-a90530")
     orphan.scratch.mkdir(parents=True)
     orphan.run.mkdir(parents=True)
-    host.active = {"bk20261201000001-ghost"}
+    host.active = {"ghost-20bc73"}
     clock.now = datetime(2026, 12, 11, 13, 30, tzinfo=UTC)
     assert daemon.sweep()["removed"] == [
-        "bk20261211043730-blog",
-        "bk20261201000000-gone",
-        "bk20261201000001-ghost",
+        "blog-deba29",
+        "ghost-20bc73",
+        "gone-a90530",
     ]
-    assert [e["label"] for e in daemon.listing()["previews"]] == ["bk20261211043730-shop"]
+    assert [e["label"] for e in daemon.listing()["previews"]] == ["shop-0130f6"]
     assert not orphan.scratch.exists()
 
 
