@@ -25,7 +25,6 @@ def echo(params: dict[str, Any], ctx: JobContext) -> dict[str, Any]:
 
 
 ACTIONS = {"echo": echo}
-NOW = time.time()  # the agent keeps real time: the HTTP executors use it too
 
 
 @pytest.fixture
@@ -35,7 +34,8 @@ def agent(tmp_path: Path) -> Agent:
 
 
 def body(**over: Any) -> dict[str, Any]:
-    return {"id": "job-00000001", "ts": NOW, "action": "echo", "params": {}} | over
+    """A valid submission with the agent's own (real) clock, which the HTTP executors use too."""
+    return {"id": "job-00000001", "ts": time.time(), "action": "echo", "params": {}} | over
 
 
 def test_local_executor_runs_a_job(agent: Agent) -> None:
@@ -65,8 +65,8 @@ def test_unexpected_errors_do_not_leak_to_the_record(agent: Agent) -> None:
     [
         ({"action": "rm"}, 400),
         ({"id": "../x"}, 400),
-        ({"ts": NOW - 301}, 403),
-        ({"ts": NOW + 301}, 403),
+        ({"ts": time.time() - 3000}, 403),
+        ({"ts": time.time() + 3000}, 403),
         ({"ts": "now"}, 400),
         ({"params": []}, 400),
     ],

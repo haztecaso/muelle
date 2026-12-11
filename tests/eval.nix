@@ -1280,6 +1280,101 @@ let
           maps = 2;
         };
       };
+
+    # no agent and no executors until asked for: nothing else changes
+    testExecutorsOffByDefault = {
+      expr =
+        let
+          c = default;
+        in
+        {
+          executors = c.services.muelle.settings.executors;
+          agent = c.services.muelle.settings.agent;
+          unit = c.systemd.services ? muelle-agent;
+        };
+      expected = {
+        executors = { };
+        agent = null;
+        unit = false;
+      };
+    };
+
+    testAgentOnThisHost =
+      let
+        c = eval { services.muelle.agent.enable = true; };
+        unit = c.systemd.services.muelle-agent;
+      in
+      {
+        expr = {
+          local = c.services.muelle.settings.executors.local;
+          agent = c.services.muelle.settings.agent;
+          user = unit.serviceConfig.User;
+          caps = unit.serviceConfig.CapabilityBoundingSet;
+          failed = failedAssertions { services.muelle.agent.enable = true; };
+        };
+        expected = {
+          local = {
+            socket = "/run/muelle/agent.sock";
+            address = null;
+            cert = null;
+            key = null;
+            server_cert = null;
+            insecure = false;
+          };
+          agent = {
+            jobs_dir = "/var/lib/muelle-agent/jobs";
+            socket = "/run/muelle/agent.sock";
+            listen = null;
+            workers = 4;
+            cert = null;
+            key = null;
+            client_cert = null;
+            insecure = false;
+            max_skew = 300;
+          };
+          user = "muelle";
+          caps = "";
+          failed = [ ];
+        };
+      };
+
+    testAgentListenNeedsCertificates = {
+      expr = failedAssertions {
+        services.muelle.agent = {
+          enable = true;
+          listen = "0.0.0.0:8443";
+        };
+      };
+      expected = [
+        "services.muelle.agent.listen needs certFile, keyFile and clientCertFile (or insecureTransport)"
+      ];
+    };
+
+    testExecutorNeedsOneTarget = {
+      expr = failedAssertions {
+        services.muelle.agent.enable = true;
+        services.muelle.executors.both = {
+          socket = "/s";
+          address = "h:1";
+          insecureTransport = true;
+        };
+        services.muelle.executors.none = { };
+      };
+      expected = [
+        "services.muelle.executors.both: set exactly one of socket and address"
+        "services.muelle.executors.none: set exactly one of socket and address"
+      ];
+    };
+
+    testRemoteExecutorNeedsCertificates = {
+      expr = failedAssertions {
+        services.muelle.agent.enable = true;
+        services.muelle.executors.far.address = "agent.test:8443";
+      };
+      expected = [
+        "services.muelle.executors.far: address needs certFile, keyFile and serverCertFile (or insecureTransport)"
+      ];
+    };
   };
 in
 {
@@ -1290,6 +1385,19 @@ in
       (eval (
         lib.recursiveUpdate wordpress {
           services.muelle.backups.destinations.local.repo = "/var/lib/borg-test";
+          services.muelle.agent = {
+            enable = true;
+            listen = "127.0.0.1:8443";
+            certFile = "/run/keys/agent.crt";
+            keyFile = "/run/keys/agent.key";
+            clientCertFile = "/run/keys/main.crt";
+          };
+          services.muelle.executors.far = {
+            address = "agent.test:8443";
+            certFile = "/run/keys/main.crt";
+            keyFile = "/run/keys/main.key";
+            serverCertFile = "/run/keys/agent.crt";
+          };
         }
       )).services.muelle.settings;
 }

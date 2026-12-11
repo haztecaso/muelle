@@ -62,6 +62,26 @@ in
               stale_after_hours = cfg.backups.staleAfterHours;
               compact_every_days = cfg.backups.compactEveryDays;
             };
+        executors = lib.mapAttrs (_: e: {
+          inherit (e) socket address;
+          cert = e.certFile;
+          key = e.keyFile;
+          server_cert = e.serverCertFile;
+          insecure = e.insecureTransport;
+        }) cfg.executors;
+        agent =
+          if cfg.agent.enable then
+            {
+              jobs_dir = cfg.agent.jobsDir;
+              inherit (cfg.agent) socket listen workers;
+              cert = cfg.agent.certFile;
+              key = cfg.agent.keyFile;
+              client_cert = cfg.agent.clientCertFile;
+              insecure = cfg.agent.insecureTransport;
+              max_skew = cfg.agent.maxSkew;
+            }
+          else
+            null;
         # every site of the registry; kinds add their own fields through `settings`
         sites = lib.mapAttrs (
           name: e:

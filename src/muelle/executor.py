@@ -22,11 +22,19 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from .agent import Agent, AgentError
+from .config import Config
 from .jobs import check_id
 
 
 class ExecutorError(Exception):
     pass
+
+
+def split_address(address: str) -> tuple[str, int]:
+    host, _, port = address.rpartition(":")
+    if not host or not port.isdigit():
+        raise ExecutorError(f"address must be <host>:<port>, not {address!r}")
+    return host.strip("[]"), int(port)
 
 
 class Executor(Protocol):
@@ -97,10 +105,14 @@ class HttpExecutor:
 
     @classmethod
     def tls(cls, address: str, ctx: ssl.SSLContext, timeout: float = 30) -> HttpExecutor:
-        host, _, port = address.rpartition(":")
-        if not host or not port.isdigit():
-            raise ExecutorError(f"address must be <host>:<port>, not {address!r}")
-        return cls(lambda: http.client.HTTPSConnection(host, int(port), context=ctx, timeout=timeout))
+        host, port = split_address(address)
+        return cls(lambda: http.client.HTTPSConnection(host, port, context=ctx, timeout=timeout))
+
+    @classmethod
+    def plain(cls, address: str, timeout: float = 30) -> HttpExecutor:
+        """Plain HTTP: only where the network already authenticates and encrypts."""
+        host, port = split_address(address)
+        return cls(lambda: http.client.HTTPConnection(host, port, timeout=timeout))
 
     def _call(self, method: str, path: str, body: object = None) -> tuple[int, bytes]:
         conn = self._connect()
@@ -152,3 +164,19 @@ def wait(executor: Executor, id: str, timeout: float = 600, interval: float = 1.
         if time.monotonic() >= deadline:
             raise ExecutorError(f"job {id} still {record['state']} after {timeout:.0f}s")
         time.sleep(interval)
+
+
+def make_executor(config: Config, name: str) -> Executor:
+    """The executor NAME of the config."""
+    ex = config.executors.get(name)
+    if ex is None:
+        raise ExecutorError(f"unknown executor {name!r} (known: {', '.join(config.executors) or 'none'})")
+    if ex.socket:
+        return HttpExecutor.unix(ex.socket)
+    if ex.address is None:
+        raise ExecutorError(f"executor {name!r} has neither a socket nor an address")
+    if ex.insecure:
+        return HttpExecutor.plain(ex.address)
+    if not (ex.cert and ex.key and ex.server_cert):
+        raise ExecutorError(f"executor {name!r} lacks its certificates")
+    return HttpExecutor.tls(ex.address, client_context(ex.cert, ex.key, ex.server_cert))

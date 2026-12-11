@@ -15,6 +15,7 @@ in
     ./registry.nix
     ./helper.nix
     ./backups.nix
+    ./executors.nix
     ./settings.nix
     ./units.nix
   ];
