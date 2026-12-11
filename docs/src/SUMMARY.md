@@ -27,6 +27,7 @@
 - [Protocol versioning](explanation/protocol.md)
 - [Decisions](explanation/decisions/index.md)
   - [0001: Decoupling](explanation/decisions/0001-decoupling.md)
+  - [0002: Records, derived views and caches](explanation/decisions/0002-derived-state.md)
 
 # Reference
 
