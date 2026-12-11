@@ -44,19 +44,22 @@ let
     ) cfg.backups.destinations
   );
 
-  phpIni = pkgs.writeText "muelle-preview-php.ini" ''
+  # the package's own ini (it loads the extensions) plus the options below, like the host's pools
+  phpIni = pkgs.runCommand "muelle-preview-php.ini" { } ''
+    cat ${acfg.previews.phpPackage}/etc/php.ini > $out
+    cat >> $out <<'EOF'
     memory_limit = ${pcfg.phpMemoryLimit}
     upload_max_filesize = 64M
     post_max_size = 64M
     display_errors = Off
-    opcache.enable = 1
     ${pcfg.phpOptions}
+    EOF
   '';
 
   # what every preview unit shares: switches never touch it, it ends with its target
   unit =
     extra:
-    {
+    lib.recursiveUpdate {
       restartIfChanged = false;
       stopIfChanged = false;
       partOf = [ "muelle-preview@%i.target" ];
@@ -66,8 +69,7 @@ let
         pkgs.gnused
         pkgs.gnugrep
       ];
-    }
-    // extra;
+    } extra;
 
   # services of a preview that only read the scratch directory and write their own files
   sandbox = {
@@ -278,9 +280,10 @@ in
       services.nginx.virtualHosts."muelle-previews" = _: {
         imports = [
           {
-            serverName = "~^(?<muelle_label>${labelRegex})\\.${
+            # quoted: nginx would read the `{14}` as the start of a block
+            serverName = ''"~^(?<muelle_label>${labelRegex})\.${
               lib.replaceStrings [ "." ] [ "\\." ] cfg.domain
-            }$";
+            }$"'';
             useACMEHost = cfg.acmeHost;
             forceSSL = true;
             locations."= /__muelle/banner.js" = {
@@ -520,7 +523,7 @@ in
           hostPort = lib.splitString ":" acfg.previews.dataListen;
         in
         {
-          serverName = "~^(?<muelle_label>${labelRegex})\\..+$";
+          serverName = ''"~^(?<muelle_label>${labelRegex})\..+$"'';
           listen = [
             {
               addr = lib.concatStringsSep ":" (lib.init hostPort);

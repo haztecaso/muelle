@@ -23,6 +23,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 import traceback
 from collections.abc import Callable
 from dataclasses import replace
@@ -37,6 +38,8 @@ from .preview_config import PreviewConfig
 from .sites import ActionError
 
 MAX_REQUEST = 16 * 1024
+SERVE_TIMEOUT = 20.0
+SERVE_TIMEOUT = 20.0
 START_TIMEOUT = 600
 STORE_USER = "muelle-backup"
 CLIENT_TIMEOUT = START_TIMEOUT + 60
@@ -51,6 +54,7 @@ class Host(Protocol):
     def umount(self, path: Path) -> None: ...
     def journal(self, label: str) -> str: ...
     def active_labels(self) -> set[str]: ...
+    def wait_serving(self, layout: Layout, timeout: float) -> bool: ...
 
 
 class SystemHost:
@@ -69,12 +73,22 @@ class SystemHost:
             (layout.upper, (0, 0), 0o755),
             (layout.work, (0, 0), 0o755),
             (layout.db, (uid, gid), 0o750),
-            (layout.run, (uid, gid), 0o750),
+            # others may traverse (the mount step runs as the backup user and reads params.json)
+            (layout.run, (uid, gid), 0o751),
             (layout.run / "t", (uid, gid), 0o750),
         ):
             path.mkdir(parents=True, exist_ok=True)
             os.chown(path, *owner)
             path.chmod(mode)
+
+    def wait_serving(self, layout: Layout, timeout: float) -> bool:
+        """Waits for the web server's socket: its unit is started before nginx has created it."""
+        deadline = time.monotonic() + timeout
+        while not layout.web_socket.exists():
+            if time.monotonic() > deadline:
+                return False
+            time.sleep(0.1)
+        return True
 
     def mounted(self, path: Path) -> bool:
         target = str(path.resolve())
@@ -148,6 +162,11 @@ class Previewd:
                 raise ActionError(
                     f"preview {params.label} did not start: "
                     f"{started.stderr.strip()[-300:]}\n{self.host.journal(params.label)[-1500:]}"
+                )
+            if not self.host.wait_serving(layout, SERVE_TIMEOUT):
+                raise ActionError(
+                    f"preview {params.label} started but its web server did not listen\n"
+                    f"{self.host.journal(params.label)[-1500:]}"
                 )
         except BaseException:
             self.down(params.label)

@@ -10,6 +10,7 @@ import grp
 import json
 import os
 import pwd
+import stat
 import subprocess
 import sys
 import time
@@ -64,6 +65,10 @@ def overlay(cfg: PreviewConfig, layout: Layout, params: dict[str, str]) -> None:
     _write(layout.upper / "wp-content/mu-plugins/muelle-preview.php", preview.MU_PLUGIN)
     for sub in (layout.upper / "wp-content", layout.upper / "wp-content/mu-plugins"):
         sub.chmod(0o755)
+    # a backup taken in maintenance mode holds `.maintenance`: hide it (an overlay whiteout is
+    # a 0:0 character device) so the preview shows the site, not the maintenance page
+    if (lower / ".maintenance").exists():
+        os.mknod(layout.upper / ".maintenance", stat.S_IFCHR | 0o600, os.makedev(0, 0))
     options = f"lowerdir={lower},upperdir={layout.upper},workdir={layout.work}"
     subprocess.run(
         ["mount", "-t", "overlay", "overlay", "-o", options, str(layout.merged)],  # noqa: S607

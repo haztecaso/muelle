@@ -174,23 +174,34 @@ in
       "d ${cfg.stateDir}/backups/inventory 0775 muelle muelle-backup -"
       "d ${cfg.stateDir}/backups/repositories 0775 muelle muelle-backup -"
       "d ${bcfg.spoolDir} 0755 root root -"
+      # borg's cache, shared with the preview mounts
+      "d /var/lib/muelle-backup 0750 muelle-backup muelle-backup -"
     ]
     ++ lib.mapAttrsToList (
       name: e: "d ${bcfg.spoolDir}/${name} 0700 ${e.helper.user} ${e.helper.user} -"
     ) backed;
 
-    systemd.services.muelle-backup = service "run" // {
-      description = "Back up every muelle site";
-    };
-    systemd.services."muelle-backup@" = service "run %i" // {
-      description = "Back up muelle site %i";
-    };
+    systemd.services.muelle-backup = mkIf (backed != { }) (
+      service "run"
+      // {
+        description = "Back up every muelle site";
+      }
+    );
+    systemd.services."muelle-backup@" = mkIf (backed != { }) (
+      service "run %i"
+      // {
+        description = "Back up muelle site %i";
+      }
+    );
     # deletes the archives of a site that is no longer backed up, named
     # `<kind>_<site>` (see `muelle backups`, `destinations.<name>.orphans`)
-    systemd.services."muelle-backup-orphan@" = service "orphan %i" // {
-      description = "Delete the archives of removed muelle site %i";
-    };
-    systemd.timers.muelle-backup = {
+    systemd.services."muelle-backup-orphan@" = mkIf (backed != { }) (
+      service "orphan %i"
+      // {
+        description = "Delete the archives of removed muelle site %i";
+      }
+    );
+    systemd.timers.muelle-backup = mkIf (backed != { }) {
       wantedBy = [ "timers.target" ];
       timerConfig = {
         OnCalendar = bcfg.schedule;
@@ -199,10 +210,13 @@ in
       };
     };
 
-    systemd.services.muelle-backups-inventory = service "inventory" // {
-      description = "Refresh muelle's backup inventory";
-    };
-    systemd.timers.muelle-backups-inventory = {
+    systemd.services.muelle-backups-inventory = mkIf (backed != { }) (
+      service "inventory"
+      // {
+        description = "Refresh muelle's backup inventory";
+      }
+    );
+    systemd.timers.muelle-backups-inventory = mkIf (backed != { }) {
       wantedBy = [ "timers.target" ];
       timerConfig = {
         OnCalendar = "daily";
@@ -213,7 +227,8 @@ in
 
     assertions = [
       {
-        assertion = backed != { };
+        # a host that only runs previews has the repositories but backs up nothing
+        assertion = backed != { } || (cfg.agent.enable && cfg.agent.previews.enable);
         message = "services.muelle.backups.destinations is set but no site has backups (services.muelle.wordpress.sites.<name>.backup.enable)";
       }
     ];

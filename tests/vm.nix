@@ -120,6 +120,10 @@
         # a local repository: no secrets, no SSH
         backups.destinations.local.repo = "/var/lib/borg-test";
         backups.retention.daily = 2;
+        # previews of the backups, run by this host's own agent
+        agent.enable = true;
+        agent.previews.enable = true;
+        previews.enable = true;
       };
       systemd.tmpfiles.settings."borg-test"."/var/lib/borg-test".d = {
         user = "muelle-backup";
@@ -396,6 +400,65 @@
         machine.succeed("jq -e '.maintenance_was_active == true and .ok == true' /var/lib/muelle/backups/blog.run.json")
         machine.succeed(f"runuser -u wpwp -- wp --path={root} maintenance-mode status | grep -iv 'not active'")
         machine.succeed(f"runuser -u wpwp -- wp --path={root} maintenance-mode deactivate")
+
+    with subtest("backup preview"):
+        archive = sorted(machine.succeed(f"{borg} list --short {repo}").split())[-1]
+        machine.wait_for_unit("muelle-agent.service")
+        machine.wait_for_file("/run/muelle/agent.sock")
+        # a mounted archive must not stop the next backup: no repository lock is held
+        out = json.loads(machine.succeed(f"muelle preview start blog {archive} --ttl 10m"))
+        label, host = out["label"], out["public_host"]
+        assert re.fullmatch(r"bk\d{14}-blog", label) and host == f"{label}.muelle.test", out
+        assert out["url"] == f"https://{host}/" and out["state"] == "ready", out
+        curl = f"curl -sk --resolve {host}:443:127.0.0.1"
+        # the site as of the backup answers, behind the proxy that adds the banner
+        # the VM's WordPress has no theme, so its front page is empty: the login screen has a body
+        front = machine.succeed(f"{curl} https://{host}/wp-login.php")
+        assert "/__muelle/banner.js" in front, front
+        assert "https://wp.test" not in front, front
+        assert host in front, front
+        info = json.loads(machine.succeed(f"{curl} https://{host}/__muelle/preview.json"))
+        assert info["archive"] == archive and info["site"] == "blog", info
+        machine.succeed(f"{curl} -o /dev/null -w '%{{http_code}}' https://{host}/ | grep 200")
+        machine.succeed(f"{curl} https://{host}/__muelle/banner.js | grep -F 'Backup preview'")
+        # the restored database answers (the installed site's title, not the install screen)
+        assert "install.php" not in machine.succeed(f"{curl} -I https://{host}/"), "the site is installed"
+        # what runs the site's code is cut off from the network and from the host's files
+        for n in ["db", "import", "php", "web"]:
+            machine.succeed(f"systemctl show muelle-preview-{n}@{label}.service -p PrivateNetwork | grep yes")
+        machine.succeed(f"systemctl show muelle-preview-php@{label}.service -p User | grep muelle-preview")
+        # the archive is mounted by the backup identity, read-only, and held no lock
+        machine.succeed(f"mount | grep muelle-preview/{label}/mnt | grep -E 'ro[,)]'")
+        machine.succeed("systemctl start muelle-backup@blog.service")
+        machine.succeed("muelle backups blog | jq -e '.sites.blog.destinations.local.archives >= 3'")
+        # writes land in the overlay, never in the archive or in the site
+        machine.fail(f"touch /var/lib/muelle-preview/{label}/mnt/var/x")
+        # listing and extension: what is left is computed when read
+        lst = json.loads(machine.succeed("muelle preview list"))["previews"]
+        assert [p["label"] for p in lst] == [label] and 0 < lst[0]["remaining"] <= 600, lst
+        ext = json.loads(machine.succeed(f"muelle preview extend {label} 1h"))
+        assert ext["remaining"] > 3000, ext
+        # the helper and the agent only answer to their groups
+        machine.fail("runuser -u nobody -- socat - UNIX-CONNECT:/run/muelle/preview.sock </dev/null")
+        machine.fail("runuser -u nobody -- socat - UNIX-CONNECT:/run/muelle/agent.sock </dev/null")
+        # a second start of the same archive is the same preview
+        again = json.loads(machine.succeed(f"muelle preview start blog {archive}"))
+        assert again["existing"] is True and again["label"] == label, again
+        # a made-up archive fails and leaves nothing behind
+        machine.fail("muelle preview start blog wordpress_blog_20200101T000000Z")
+        machine.succeed("ls /var/lib/muelle-preview | grep -v -e records -e " + label + " && false || true")
+        machine.succeed(f"muelle preview stop {label}")
+        machine.fail(f"test -e /var/lib/muelle-preview/{label}")
+        machine.fail(f"test -e /run/muelle/preview/{label}")
+        machine.fail("mount | grep muelle-preview")
+        machine.succeed("systemctl is-active muelle-preview@" + label + ".target && false || true")
+        assert json.loads(machine.succeed("muelle preview list"))["previews"] == []
+        # the sweep ends a preview whose time is up
+        short = json.loads(machine.succeed(f"muelle preview start blog {archive} --ttl 60s"))["label"]
+        time.sleep(62)
+        machine.succeed("systemctl start muelle-preview-sweep.service")
+        machine.fail(f"test -e /var/lib/muelle-preview/{short}")
+        machine.fail("mount | grep muelle-preview")
 
     with subtest("bad signature is rejected"):
         _, r = post("demo", {"action": "deploy", "env": "prod"}, "wrong", expect_code=500)

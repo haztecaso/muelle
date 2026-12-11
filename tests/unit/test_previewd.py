@@ -24,6 +24,7 @@ class FakeHost:
         self.mounts: set[Path] = set()
         self.active: set[str] = set()
         self.unmounted: list[Path] = []
+        self.serving = True
 
     def systemctl(self, *args: str, timeout: float = 60) -> subprocess.CompletedProcess[str]:
         self.calls.append(args)
@@ -44,6 +45,9 @@ class FakeHost:
 
     def journal(self, label: str) -> str:
         return "journal of " + label
+
+    def wait_serving(self, layout: Layout, timeout: float) -> bool:
+        return self.serving
 
     def active_labels(self) -> set[str]:
         return self.active
@@ -115,6 +119,13 @@ def test_a_failed_start_cleans_up_and_reports_the_journal(daemon: Previewd, host
     layout = Layout(cfg, "bk20261211043730-blog")
     assert not layout.scratch.exists() and not layout.run.exists() and not layout.record.exists()
     assert ("stop", layout.target) in host.calls
+
+
+def test_a_web_server_that_never_listens_fails_the_start(daemon: Previewd, host: FakeHost, cfg: PreviewConfig) -> None:
+    host.serving = False
+    with pytest.raises(ActionError, match="did not listen"):
+        daemon.up(raw())
+    assert not Layout(cfg, "bk20261211043730-blog").record.exists()
 
 
 def test_previews_are_limited(daemon: Previewd) -> None:
