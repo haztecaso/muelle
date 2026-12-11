@@ -332,4 +332,14 @@ def run(argv: Sequence[str], config: Config, out: IO[str] = sys.stdout) -> int:
 
 
 def main() -> int:
-    return run(sys.argv[1:], Config.load())
+    argv = sys.argv[1:]
+    if argv[:1] == ["certs"]:
+        # needs no host configuration: it runs anywhere, to prepare a host before its first switch
+        args = _parser().parse_args(argv)
+        try:
+            make_certs(args.name, args.dir, tuple(args.host), args.days, sys.stdout)
+        except CliError as e:
+            print(f"muelle: {e}", file=sys.stderr)
+            return 1
+        return 0
+    return run(argv, Config.load())

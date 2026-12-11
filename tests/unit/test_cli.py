@@ -261,3 +261,14 @@ def test_certs_writes_a_pair_and_refuses_to_overwrite(config: Config, tmp_path: 
     assert cli.run(["certs", "agent", "--host", "agent.test", "--dir", str(tmp_path)], config, out) == 0
     assert out.getvalue().split() == [str(tmp_path / "agent.crt"), str(tmp_path / "agent.key")]
     assert cli.run(["certs", "agent", "--dir", str(tmp_path)], config, io.StringIO()) == 1
+
+
+def test_certs_needs_no_host_configuration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import shutil
+
+    if shutil.which("openssl") is None:
+        pytest.skip("needs openssl")
+    monkeypatch.delenv("MUELLE_CONFIG", raising=False)
+    monkeypatch.setattr("sys.argv", ["muelle", "certs", "main", "--dir", str(tmp_path)])
+    assert cli.main() == 0
+    assert (tmp_path / "main.crt").exists() and (tmp_path / "main.key").exists()
