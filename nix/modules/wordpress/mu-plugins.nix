@@ -32,7 +32,7 @@ let
 
   # file name in mu-plugins -> store path, or null: not wanted, removed if ours
   wanted = s: {
-    "muelle-hardening.php" = if s.hardening.restUsers then hardening else null;
+    "muelle-hardening.php" = if s.hardening.hideUsers then hardening else null;
     "muelle-image-sizes.php" =
       if s.imageSizes.disable != [ ] then imageSizes s.imageSizes.disable else null;
   };

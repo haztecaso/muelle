@@ -1,10 +1,11 @@
 # One php-fpm pool per WordPress site, running as the site's user. nginx
 # reaches it through the `php-<appName>` upstream (vhost.nix).
 #
-# Isolation between sites (`isolation`, on by default): PHP may only touch the
-# site's own root (`open_basedir`), and the pool's unit does not see the other
-# sites' roots, so code running in one pool (a vulnerable plugin) cannot read
-# or change another site's files, even by running a program.
+# Isolation between sites (`hardening.isolation`, on by default): PHP may only
+# touch the site's own root (`open_basedir`), so code running in one pool (a
+# vulnerable plugin) cannot read or change another site's files. The pool's
+# unit not seeing the other roots, which covers programs PHP runs, is in
+# hardening.nix.
 {
   config,
   lib,
@@ -13,14 +14,6 @@
 let
   cfg = config.services.muelle;
   sites = cfg.wordpress.sites;
-
-  # roots of the other sites, but not those that contain or are inside this
-  # one: hiding them would hide part of the site itself
-  othersRoots =
-    s:
-    lib.filter (r: r != s.root && !(lib.hasPrefix "${r}/" s.root) && !(lib.hasPrefix "${s.root}/" r)) (
-      lib.mapAttrsToList (_: o: o.root) sites
-    );
 in
 {
   config = lib.mkIf cfg.enable {
@@ -43,7 +36,7 @@ in
             "php_admin_flag[log_errors]" = true;
             "catch_workers_output" = true;
           }
-          // lib.optionalAttrs s.isolation.enable {
+          // lib.optionalAttrs s.hardening.isolation.enable {
             # /nix/store: PHP's own files; /tmp: uploads (private to the unit)
             "php_admin_value[open_basedir]" = lib.concatStringsSep ":" (
               [
@@ -52,7 +45,7 @@ in
                 "/nix/store"
                 "/dev/urandom"
               ]
-              ++ s.isolation.openBasedir
+              ++ s.hardening.isolation.openBasedir
             );
           };
           phpOptions = {
@@ -67,23 +60,15 @@ in
             "opcache.revalidate_freq" = 2;
             "opcache.fast_shutdown" = 1;
           }
-          // lib.optionalAttrs (s.isolation.enable && s.isolation.disableFunctions != [ ]) {
-            disable_functions = lib.concatStringsSep "," s.isolation.disableFunctions;
-          };
+          //
+            lib.optionalAttrs (s.hardening.isolation.enable && s.hardening.isolation.disableFunctions != [ ])
+              {
+                disable_functions = lib.concatStringsSep "," s.hardening.isolation.disableFunctions;
+              };
           # the pool's own PHP, for WordPress code that runs `php`
           phpEnv."PATH" = lib.makeBinPath [ config.services.phpfpm.pools.${s.appName}.phpPackage ];
         };
       }) sites
-    );
-
-    # `-`: a root that does not exist (yet) is not an error
-    systemd.services = lib.mkMerge (
-      lib.mapAttrsToList (
-        _: s:
-        lib.mkIf s.isolation.enable {
-          "phpfpm-${s.appName}".serviceConfig.InaccessiblePaths = map (r: "-${r}") (othersRoots s);
-        }
-      ) sites
     );
   };
 }

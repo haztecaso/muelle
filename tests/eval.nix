@@ -441,7 +441,7 @@ let
               "1536x1536"
               "2048x2048"
             ];
-            services.muelle.wordpress.sites.blog.hardening.restUsers = false;
+            services.muelle.wordpress.sites.blog.hardening.hideUsers = false;
           }
         );
         env = n: c.systemd.services."muelle-wp-mu-plugins-${n}".environment;
@@ -548,15 +548,15 @@ let
               shop = {
                 domain = "shop.test";
                 appName = "wpstore";
-                isolation.openBasedir = [ "/srv/fonts" ];
-                isolation.disableFunctions = [
+                hardening.isolation.openBasedir = [ "/srv/fonts" ];
+                hardening.isolation.disableFunctions = [
                   "exec"
                   "system"
                 ];
               };
               open = {
                 domain = "open.test";
-                isolation.enable = false;
+                hardening.isolation.enable = false;
               };
               # inside another site's root: not hidden from it, nor it from that site
               nested = {

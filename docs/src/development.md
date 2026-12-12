@@ -26,10 +26,13 @@ site.
 - `nginx/`: the `domain` vhost and what every vhost shares (headers, gate).
 - `static/`: `services.muelle.static.sites`, with the prod, preview and apex
   vhosts of static sites.
-- `wordpress/`: `services.muelle.wordpress.sites` (experimental), with the
-  vhost (`vhost.nix`), php-fpm pool (`php.nix`) and MariaDB database and
-  user (`db.nix`) of each WordPress site. Keep PHP and MariaDB logic apart
-  from WordPress-specific rules, so they can become reusable components.
+- `wordpress/`: `services.muelle.wordpress.sites` (experimental). The
+  options are in `options.nix`; the registry entry, users and assertions in
+  `default.nix`; then one file per piece of a site: vhost (`vhost.nix`),
+  php-fpm pool (`php.nix`), MariaDB database and user (`db.nix`), isolation
+  between sites (`hardening.nix`) and managed must-use plugins
+  (`mu-plugins.nix`). Keep PHP and MariaDB logic apart from
+  WordPress-specific rules, so they can become reusable components.
 
 A new kind gets its own directory and namespace
 (`services.muelle.<kind>.sites`), imports `core/ci.nix` into its site
