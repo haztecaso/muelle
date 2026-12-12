@@ -604,7 +604,7 @@ let
                 Type = "oneshot";
                 FILE = "${v.root}/wp-config.php";
                 OWNER = v.user;
-                daily = "daily";
+                daily = [ "daily" ];
               })
               {
                 muelle-wp-config-wpblog = {
