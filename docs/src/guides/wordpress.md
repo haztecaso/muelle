@@ -85,6 +85,31 @@ anything it also empties the site's page cache (`caching.enable`): without
 that, nginx keeps serving the cached `200` of `/wp-json/wp/v2/users` for as
 long as `caching.time`.
 
+### File edits and mods (`hardening.disableFileEdit`, `hardening.disableFileMods`)
+
+A stolen admin session is one of the shortest ways to run PHP on a site: edit
+a plugin in wp-admin, or install one. Two options close those paths, with a
+must-use plugin that defines the WordPress constants (a `wp-config.php` that
+defines them itself wins):
+
+- `disableFileEdit` (default `true`, `DISALLOW_FILE_EDIT`): the plugin and
+  theme editors disappear from wp-admin. Installing and updating from
+  wp-admin keeps working.
+- `disableFileMods` (default `false`, `DISALLOW_FILE_MODS`, which includes the
+  above): wp-admin can no longer install, update or delete plugins, themes or
+  core, and WordPress's own automatic updates stop. Nobody updates the site
+  unless you do, as the site's user (`sudo -u <appName> wp --path=<root>
+  plugin update --all`); wp-cli is not affected by the constant. Plugins and
+  themes that update through their own license (premium ones) cannot be
+  updated from wp-admin either, so check which ones the site has first.
+
+`disableFileMods` is off because muelle does not update sites yet. When it
+does (see [#64](https://github.com/haztecaso/muelle/issues/64)), the
+constant will be the natural setting for the sites it updates.
+
+Neither stops code that already runs in the pool, which can write the files
+of `root` directly.
+
 ### Isolation between sites (`hardening.isolation`)
 
 Sites share the host, so a vulnerable plugin in one must not reach the
