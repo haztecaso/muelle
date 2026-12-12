@@ -198,7 +198,9 @@ def cache_site(cfg: Config, data: dict[str, Any], generated: datetime = NOW) -> 
 
 def test_backups_reads_the_cache(tmp_path: Path) -> None:
     cfg = make_config(tmp_path, dests=("nas",))
-    cache_site(cfg, FRESH, generated=datetime.now(UTC))
+    now = datetime.now(UTC)
+    last = {"destinations": {"nas": {**FRESH["destinations"]["nas"], "last_time": now.strftime("%Y-%m-%dT%H:%M:%SZ")}}}
+    cache_site(cfg, last, generated=now)
     code, out = run(cfg, "backups")
     shop = json.loads(out)["sites"]["shop"]
     assert code == 0 and shop["stale"] is False and shop["destinations"]["nas"]["last"] == "x"
