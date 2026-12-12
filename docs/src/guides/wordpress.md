@@ -56,6 +56,26 @@ Unlike other vhosts muelle declares, WordPress vhosts do not send
 `services.muelle.headers`, whose `X-Frame-Options: DENY` breaks wp-admin.
 Add headers per site with `headers` (`name = value`).
 
+## Hardening and image sizes
+
+Two options write must-use plugins into the site, so they are declared once
+and reach every site instead of being copied by hand:
+
+- `hardening.restUsers` (default `true`): anonymous visitors cannot list users.
+  `/wp-json/wp/v2/users`, `?rest_route=/wp/v2/users`, `?author=N` (which
+  redirects to `/author/<login>/`, leaking the login) and the core sitemap of
+  authors answer 404. Logged-in users see no difference. The rest of the REST
+  API stays open: themes, form plugins and oEmbed use it without a session.
+- `imageSizes.disable` (default none): sizes WordPress stops generating, e.g.
+  `[ "1536x1536" "2048x2048" ]`, which core adds and many themes never use.
+  Thumbnails already on disk stay.
+
+A unit links the plugins from the nix store into `wp-content/mu-plugins` on
+each switch, so a deleted or edited link is restored, and removed again if the
+option is turned off. When it changes anything it also empties the site's
+page cache (`caching.enable`): without that, nginx keeps serving the cached
+`200` of `/wp-json/wp/v2/users` for as long as `caching.time`.
+
 ## Installing WordPress
 
 muelle does not create `root` nor install WordPress. As root, for a new

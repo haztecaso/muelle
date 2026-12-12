@@ -107,6 +107,33 @@ let
             DENY`) break wp-admin, which frames the site.
           '';
         };
+        hardening.restUsers = mkOption {
+          type = types.bool;
+          default = true;
+          description = ''
+            Hide users from anonymous visitors: `/wp-json/wp/v2/users`,
+            `?rest_route=/wp/v2/users`, `?author=N` (which redirects to
+            `/author/<login>/`) and the core sitemap of authors. Logged-in
+            users are not affected. Done by a must-use plugin muelle links
+            into `wp-content/mu-plugins`; changing the option purges the
+            site's page cache, which would otherwise keep serving the
+            old responses.
+          '';
+        };
+        imageSizes.disable = mkOption {
+          type = types.listOf (types.strMatching "[A-Za-z0-9_-]+");
+          default = [ ];
+          example = [
+            "1536x1536"
+            "2048x2048"
+          ];
+          description = ''
+            Image sizes WordPress should stop generating (names as registered,
+            e.g. the `1536x1536` and `2048x2048` that core adds and many
+            themes never use). Existing thumbnails are not touched. Done by a
+            generated must-use plugin.
+          '';
+        };
         backup = {
           enable = mkOption {
             type = types.bool;
@@ -137,6 +164,7 @@ in
     ./vhost.nix
     ./php.nix
     ./db.nix
+    ./mu-plugins.nix
   ];
 
   options.services.muelle.wordpress.sites = mkOption {
