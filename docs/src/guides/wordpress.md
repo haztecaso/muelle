@@ -45,11 +45,15 @@ wp-admin or with wp-cli, which muelle installs.
   `/var/log/nginx/<logFilePrefix>-{error,access}.log` (default prefix:
   `appName`).
 
-- `wp-config.php` of each site, adjusted on every switch (systemd-tmpfiles)
-  to mode `0600`, owned by the site's user: it holds the keys and salts
-  (and a password, if the site has one), and the pools of other sites could
-  otherwise read or rewrite it. A file that does not exist is left alone.
-  A `wp-config.php` one directory above `root` is not covered.
+- `wp-config.php` of each site, set to mode `0600` and owned by the site's
+  user by `muelle-wp-config-<appName>.service`, which runs as that user: it
+  holds the keys and salts (and a password, if the site has one), and the
+  pools of other sites could otherwise read or rewrite it. The unit runs at
+  boot, when it changes and daily, so a plugin or a restore that loosens the
+  mode is corrected (`systemctl start` it to do it now). A file that does not
+  exist is left alone; one the site's user does not own, or a symlink, makes
+  the unit fail (`systemctl --failed`): fix its owner as root. A
+  `wp-config.php` one directory above `root` is not covered.
 
 With `caching.enable`, nginx caches PHP responses for `caching.time`
 (default 30 days), except POST requests, requests with a query string,
@@ -62,30 +66,30 @@ Unlike other vhosts muelle declares, WordPress vhosts do not send
 `services.muelle.headers`, whose `X-Frame-Options: DENY` breaks wp-admin.
 Add headers per site with `headers` (`name = value`).
 
-## Hardening and image sizes
+## Hardening
 
-Two options write must-use plugins into the site, so they are declared once
-and reach every site instead of being copied by hand:
+Everything muelle does to protect a site is under `hardening`, per site.
 
-- `hardening.restUsers` (default `true`): anonymous visitors cannot list users.
-  `/wp-json/wp/v2/users`, `?rest_route=/wp/v2/users`, `?author=N` (which
-  redirects to `/author/<login>/`, leaking the login) and the core sitemap of
-  authors answer 404. Logged-in users see no difference. The rest of the REST
-  API stays open: themes, form plugins and oEmbed use it without a session.
-- `imageSizes.disable` (default none): sizes WordPress stops generating, e.g.
-  `[ "1536x1536" "2048x2048" ]`, which core adds and many themes never use.
-  Thumbnails already on disk stay.
+### Hide users (`hardening.hideUsers`)
 
-A unit links the plugins from the nix store into `wp-content/mu-plugins` on
-each switch, so a deleted or edited link is restored, and removed again if the
-option is turned off. When it changes anything it also empties the site's
-page cache (`caching.enable`): without that, nginx keeps serving the cached
-`200` of `/wp-json/wp/v2/users` for as long as `caching.time`.
+Default `true`. Anonymous visitors cannot list users: `/wp-json/wp/v2/users`,
+`?rest_route=/wp/v2/users`, `?author=N` (which redirects to
+`/author/<login>/`, leaking the login) and the core sitemap of authors answer
+404. Logged-in users see no difference. The rest of the REST API stays open:
+themes, form plugins and oEmbed use it without a session.
 
-## Isolation between sites
+A unit links this must-use plugin from the nix store into
+`wp-content/mu-plugins` on each switch, so a deleted or edited link is
+restored, and removed again if the option is turned off. When it changes
+anything it also empties the site's page cache (`caching.enable`): without
+that, nginx keeps serving the cached `200` of `/wp-json/wp/v2/users` for as
+long as `caching.time`.
+
+### Isolation between sites (`hardening.isolation`)
 
 Sites share the host, so a vulnerable plugin in one must not reach the
-others. With `isolation.enable` (the default) each site's php-fpm pool:
+others. With `hardening.isolation.enable` (the default) each site's php-fpm
+pool:
 
 - may only access the site's `root`, `/tmp` (private to the pool's unit)
   and `/nix/store` (PHP's `open_basedir`);
@@ -96,17 +100,25 @@ others. With `isolation.enable` (the default) each site's php-fpm pool:
   (`cgi.fix_pathinfo = 0`).
 
 If a plugin needs another path (a shared library, a directory outside
-`root`), add it with `isolation.openBasedir`; if it needs to run programs
-you can leave `isolation.disableFunctions` empty (the default) or list the
-functions the site does not need (`exec`, `passthru`, `proc_open`,
-`shell_exec`, `system`). `isolation.enable = false` restores the previous
-behaviour for a site. A plugin that stops working after the upgrade shows
+`root`), add it with `hardening.isolation.openBasedir`. To forbid running
+programs, list the functions the site does not need in
+`hardening.isolation.disableFunctions` (`exec`, `passthru`, `proc_open`,
+`shell_exec`, `system`); it is empty by default because some plugins use
+them. `hardening.isolation.enable = false` restores the previous behaviour
+for a site. A plugin that stops working after the upgrade shows
 `open_basedir restriction in effect` in the pool's journal
 (`journalctl -u phpfpm-<appName>`).
 
 Files in `root` are still owned by the site's user, which PHP can write:
 that is what lets wp-admin update core and plugins. See the
 [Host contract](../explanation/host-contract.md#wordpress-sites).
+
+## Image sizes
+
+`imageSizes.disable` (default none): sizes WordPress stops generating, e.g.
+`[ "1536x1536" "2048x2048" ]`, which core adds and many themes never use.
+Thumbnails already on disk stay. A generated must-use plugin, linked like the
+one of `hardening.hideUsers`, does it.
 
 ## Installing WordPress
 

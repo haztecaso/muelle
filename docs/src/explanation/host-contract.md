@@ -41,9 +41,11 @@ With any `wordpress.sites`:
   site's `root` and is managed by the operator. muelle does not create
   `root` nor install WordPress.
 - System users and groups named after each site's `appName` are free.
-- muelle sets `wp-config.php` in each site's `root` to mode `0600`, owned
-  by the site's user, with systemd-tmpfiles on every activation. Nothing
-  else on the host may need to read it (a deploy tool or backup running as
+- muelle sets `wp-config.php` in each site's `root` to mode `0600` with a
+  unit that runs as the site's user (`muelle-wp-config-<appName>`: at boot,
+  when it changes and daily), whoever owns the directories above `root`.
+  The file must belong to the site's user (otherwise the unit fails) and
+  not be a symlink. Nothing else on the host may need to read it (a deploy tool or backup running as
   another user must use the site helper or root). Roots of different
   sites should not be nested: each pool's unit hides the other sites'
   roots (`InaccessiblePaths`) and PHP is limited to its own
