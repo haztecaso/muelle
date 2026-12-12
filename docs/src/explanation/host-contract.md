@@ -41,6 +41,13 @@ With any `wordpress.sites`:
   site's `root` and is managed by the operator. muelle does not create
   `root` nor install WordPress.
 - System users and groups named after each site's `appName` are free.
+- muelle sets `wp-config.php` in each site's `root` to mode `0600`, owned
+  by the site's user, with systemd-tmpfiles on every activation. Nothing
+  else on the host may need to read it (a deploy tool or backup running as
+  another user must use the site helper or root). Roots of different
+  sites should not be nested: each pool's unit hides the other sites'
+  roots (`InaccessiblePaths`) and PHP is limited to its own
+  (`open_basedir`).
 - wp-cli (`pkgs.wp-cli`) is installed on the host and on the site
   helper's PATH. The helper runs it as the site's user, with the root
   read-only and outbound network allowed (update checks reach
