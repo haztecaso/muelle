@@ -8,8 +8,11 @@ Releases not listed need none.
 Host changes (WordPress sites are experimental, so this is a minor change).
 The action and the payload are unchanged. On the first switch:
 
-- `wp-config.php` of each site becomes `0600`, owned by the site's user. Any
-  other reader (a script as another user) stops working.
+- `wp-config.php` of each site becomes `0600` (the site's user owns it), set
+  by a new `muelle-wp-config-<appName>.service` per site. Any other reader (a
+  script as another user) stops working. If the file belongs to someone
+  else (root, a former user) the unit fails and `switch` reports it: `chown`
+  it to the site's user once.
 - Each site's php-fpm pool is limited to its `root`, `/tmp` and `/nix/store`
   (`open_basedir`), cannot see the other sites' roots, and listens on a
   socket only nginx can open. If a plugin needs another path, add it with

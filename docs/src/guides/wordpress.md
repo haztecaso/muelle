@@ -45,11 +45,15 @@ wp-admin or with wp-cli, which muelle installs.
   `/var/log/nginx/<logFilePrefix>-{error,access}.log` (default prefix:
   `appName`).
 
-- `wp-config.php` of each site, adjusted on every switch (systemd-tmpfiles)
-  to mode `0600`, owned by the site's user: it holds the keys and salts
-  (and a password, if the site has one), and the pools of other sites could
-  otherwise read or rewrite it. A file that does not exist is left alone.
-  A `wp-config.php` one directory above `root` is not covered.
+- `wp-config.php` of each site, set to mode `0600` and owned by the site's
+  user by `muelle-wp-config-<appName>.service`, which runs as that user: it
+  holds the keys and salts (and a password, if the site has one), and the
+  pools of other sites could otherwise read or rewrite it. The unit runs at
+  boot, when it changes and daily, so a plugin or a restore that loosens the
+  mode is corrected (`systemctl start` it to do it now). A file that does not
+  exist is left alone; one the site's user does not own, or a symlink, makes
+  the unit fail (`systemctl --failed`): fix its owner as root. A
+  `wp-config.php` one directory above `root` is not covered.
 
 With `caching.enable`, nginx caches PHP responses for `caching.time`
 (default 30 days), except POST requests, requests with a query string,

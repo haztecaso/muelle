@@ -332,11 +332,19 @@
         machine.succeed(f"{cache} | grep -i hit")
         machine.succeed(f"{wp} -o /dev/null -w '%{{http_code}}' https://wp.test/purge/ | grep 200")
         machine.succeed(f"{cache} | grep -i miss")
-        # wp-config.php private to the site's user: tmpfiles corrects a loose one
-        machine.succeed("touch /var/www/wordpress/wp.test/wp-config.php && chmod 666 /var/www/wordpress/wp.test/wp-config.php")
-        machine.succeed("systemd-tmpfiles --create")
+        # wp-config.php private to the site's user, also when the directory above
+        # root belongs to another (non-root) user: tmpfiles would refuse to cross it
+        machine.succeed("chown nobody /var/www/wordpress")
+        machine.succeed("install -o wpwp -g wpwp -m 666 /dev/null /var/www/wordpress/wp.test/wp-config.php")
+        machine.succeed("systemctl start muelle-wp-config-wpwp.service")
         machine.succeed("test \"$(stat -c '%a %U %G' /var/www/wordpress/wp.test/wp-config.php)\" = '600 wpwp wpwp'")
-        machine.succeed("rm /var/www/wordpress/wp.test/wp-config.php")
+        # a file the site's user does not own cannot be fixed by it: the unit fails
+        machine.succeed("chown root /var/www/wordpress/wp.test/wp-config.php")
+        machine.fail("systemctl start muelle-wp-config-wpwp.service")
+        # a symlink is not followed
+        machine.succeed("ln -sf /etc/hostname /var/www/wordpress/wp.test/wp-config.php")
+        machine.fail("systemctl start muelle-wp-config-wpwp.service")
+        machine.succeed("rm /var/www/wordpress/wp.test/wp-config.php && chown root /var/www/wordpress")
         # PHP is confined to the site: its own files yes, the rest of the host no
         machine.succeed("echo secret > /var/lib/outside && chmod 644 /var/lib/outside")
         machine.succeed("echo '<?php echo file_exists(__FILE__) ? \"own\" : \"no\"; echo @file_get_contents(\"/var/lib/outside\") === false ? \"|blocked\" : \"|open\";' > /var/www/wordpress/wp.test/probe.php")

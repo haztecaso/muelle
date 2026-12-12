@@ -572,7 +572,13 @@ let
       in
       {
         expr = {
+          # no tmpfiles rule: it would not cross directories of another owner
           tmpfiles = lib.filter (lib.hasInfix "wp-config.php") c.systemd.tmpfiles.rules;
+          config = lib.mapAttrs (_: u: {
+            inherit (u.serviceConfig) User Type;
+            inherit (u.environment) FILE OWNER;
+            daily = u.startAt;
+          }) (lib.filterAttrs (n: _: lib.hasPrefix "muelle-wp-config-" n) c.systemd.services);
           socket = {
             "listen.mode" = (pool "wpblog").settings."listen.mode";
             group = (pool "wpblog").settings."listen.group";
@@ -590,12 +596,34 @@ let
           openHidden = (unit "wpopen") ? InaccessiblePaths;
         };
         expected = {
-          tmpfiles = [
-            "z /var/www/wordpress/www.blog.test/wp-config.php 0600 wpblog wpblog -"
-            "z /var/www/wordpress/shop.test/sub/wp-config.php 0600 wpnested wpnested -"
-            "z /var/www/wordpress/open.test/wp-config.php 0600 wpopen wpopen -"
-            "z /var/www/wordpress/shop.test/wp-config.php 0600 wpstore wpstore -"
-          ];
+          tmpfiles = [ ];
+          config =
+            lib.mapAttrs
+              (_: v: {
+                User = v.user;
+                Type = "oneshot";
+                FILE = "${v.root}/wp-config.php";
+                OWNER = v.user;
+                daily = "daily";
+              })
+              {
+                muelle-wp-config-wpblog = {
+                  user = "wpblog";
+                  root = "/var/www/wordpress/www.blog.test";
+                };
+                muelle-wp-config-wpnested = {
+                  user = "wpnested";
+                  root = "/var/www/wordpress/shop.test/sub";
+                };
+                muelle-wp-config-wpopen = {
+                  user = "wpopen";
+                  root = "/var/www/wordpress/open.test";
+                };
+                muelle-wp-config-wpstore = {
+                  user = "wpstore";
+                  root = "/var/www/wordpress/shop.test";
+                };
+              };
           socket = {
             "listen.mode" = "0660";
             group = "nginx";
