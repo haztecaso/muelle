@@ -1,7 +1,9 @@
 # Must-use plugins managed by muelle, linked into each site's
 # `wp-content/mu-plugins` by a oneshot unit on every activation:
-# `hardening.php` (anonymous visitors cannot enumerate users) and a generated
-# one that stops WordPress generating the image sizes in `imageSizes.disable`.
+# `hardening.php` (anonymous visitors cannot enumerate users), a generated one
+# that sets `DISALLOW_FILE_EDIT` and `DISALLOW_FILE_MODS` (`hardening.disableFileEdit`,
+# `hardening.disableFileMods`) and one that stops WordPress generating the image
+# sizes in `imageSizes.disable`.
 # The files live in the nix store: they cannot drift, and are put back (or
 # removed, when the option is turned off) by the next switch.
 {
@@ -30,9 +32,24 @@ let
       }, 20);
     '';
 
+  # a constant already defined by wp-config.php wins
+  fileMods =
+    s:
+    pkgs.writeText "muelle-file-mods.php" ''
+      <?php
+      /**
+       * Plugin Name: Muelle file edits
+       * Description: Disable the plugin and theme editors, and installing and updating from wp-admin if asked. Managed by muelle; do not edit.
+       */
+      ${lib.optionalString s.hardening.disableFileEdit "if (!defined('DISALLOW_FILE_EDIT')) { define('DISALLOW_FILE_EDIT', true); }"}
+      ${lib.optionalString s.hardening.disableFileMods "if (!defined('DISALLOW_FILE_MODS')) { define('DISALLOW_FILE_MODS', true); }"}
+    '';
+
   # file name in mu-plugins -> store path, or null: not wanted, removed if ours
   wanted = s: {
     "muelle-hardening.php" = if s.hardening.hideUsers then hardening else null;
+    "muelle-file-mods.php" =
+      if s.hardening.disableFileEdit || s.hardening.disableFileMods then fileMods s else null;
     "muelle-image-sizes.php" =
       if s.imageSizes.disable != [ ] then imageSizes s.imageSizes.disable else null;
   };

@@ -131,6 +131,37 @@ let
               old responses.
             '';
           };
+          disableFileEdit = mkOption {
+            type = types.bool;
+            default = true;
+            description = ''
+              Remove the plugin and theme editors from wp-admin
+              (`DISALLOW_FILE_EDIT`), so a stolen admin session cannot paste
+              PHP into a plugin. Installing a plugin from wp-admin still
+              works: see `disableFileMods`. Done by a must-use plugin muelle
+              links into `wp-content/mu-plugins`; a `wp-config.php` that
+              defines the constant itself wins over it.
+            '';
+          };
+          # TODO: turn this on by default for the sites whose updates muelle
+          # manages (wp-cli, with backups and checks), once those exist: see
+          # "WordPress automatic updates with staging and rollback" (#64). Until
+          # then it would leave a site without updates, so it is off.
+          disableFileMods = mkOption {
+            type = types.bool;
+            default = false;
+            description = ''
+              Forbid installing, updating and deleting plugins, themes and
+              core from wp-admin (`DISALLOW_FILE_MODS`, which includes
+              `disableFileEdit`), and WordPress's own automatic updates. A
+              stolen admin session can no longer add code, but **nobody
+              updates the site unless you do** (`wp plugin update`, as the
+              site's user): wp-cli is not affected by the constant. Premium
+              plugins and themes that update through their own license
+              cannot be updated from wp-admin either. Same mechanism as
+              `disableFileEdit`.
+            '';
+          };
           isolation = {
             enable = mkOption {
               type = types.bool;

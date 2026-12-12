@@ -463,11 +463,12 @@ let
             remove = (env "wpblog").REMOVE;
             cache = (env "wpblog").CACHE_DIR;
           };
-          hardeningFile = lib.hasSuffix "-hardening.php" (lib.last (lib.head (links "wpstore")));
+          hardeningFile = lib.hasSuffix "-hardening.php" (lib.last (lib.elemAt (links "wpstore") 1));
         };
         expected = {
           shop = {
             names = [
+              "muelle-file-mods.php"
               "muelle-hardening.php"
               "muelle-image-sizes.php"
             ];
@@ -475,12 +476,58 @@ let
             cache = "/var/cache/nginx/wpstore";
             owner = "wpstore";
           };
+          # the editors are off by default, even without the other plugins
           blog = {
-            names = [ ];
+            names = [ "muelle-file-mods.php" ];
             remove = "muelle-hardening.php muelle-image-sizes.php";
             cache = "";
           };
           hardeningFile = true;
+        };
+      };
+    # file edits and mods: on, off, and the defaults
+    testWordpressFileMods =
+      let
+        c = eval (
+          lib.recursiveUpdate wordpress {
+            services.muelle.wordpress.sites = {
+              shop.hardening.disableFileMods = true;
+              blog.hardening.disableFileEdit = false;
+            };
+          }
+        );
+        env = n: c.systemd.services."muelle-wp-mu-plugins-${n}".environment;
+        sites = c.services.muelle.wordpress.sites;
+      in
+      {
+        expr = {
+          defaults = lib.mapAttrs (_: s: { inherit (s.hardening) disableFileEdit disableFileMods; }) (
+            (eval wordpress).services.muelle.wordpress.sites
+          );
+          # blog: nothing wanted, so the plugin is removed; shop: wanted
+          blogRemove = lib.hasInfix "muelle-file-mods.php" (env "wpblog").REMOVE;
+          shopLinked = lib.hasInfix "muelle-file-mods.php" (env "wpstore").LINKS;
+          shop = {
+            inherit (sites.shop.hardening) disableFileEdit disableFileMods;
+          };
+        };
+        expected = {
+          defaults = {
+            blog = {
+              disableFileEdit = true;
+              disableFileMods = false;
+            };
+            shop = {
+              disableFileEdit = true;
+              disableFileMods = false;
+            };
+          };
+          blogRemove = true;
+          shopLinked = true;
+          shop = {
+            disableFileEdit = true;
+            disableFileMods = true;
+          };
         };
       };
     testWordpressVhost =

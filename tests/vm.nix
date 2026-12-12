@@ -364,6 +364,10 @@
         wp = f"runuser -u wpwp -- wp --path={root}"
         machine.succeed(f"{wp} config create --dbname=wpwp --dbuser=wpwp --dbpass= --dbhost=localhost:/run/mysqld/mysqld.sock --skip-check")
         machine.succeed(f"{wp} core install --url=https://wp.test --title=t --admin_user=a --admin_password=a --admin_email=a@example.test --skip-email")
+        # the editors are off by default (a must-use plugin), installing is not
+        machine.succeed("systemctl restart muelle-wp-mu-plugins-wpwp.service")
+        out = machine.succeed(f"{wp} eval 'echo (defined(\"DISALLOW_FILE_EDIT\") ? \"edit\" : \"no\") . \"|\" . (defined(\"DISALLOW_FILE_MODS\") ? \"mods\" : \"nomods\");'")
+        assert out == "edit|nomods", out
         machine.succeed("systemctl is-active muelle-site-blog.socket")
         out = json.loads(machine.succeed("muelle inventory blog --refresh"))
         inv = out["blog"]

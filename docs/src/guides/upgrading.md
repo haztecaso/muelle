@@ -19,6 +19,10 @@ The action and the payload are unchanged. On the first switch:
   `wordpress.sites.<name>.hardening.isolation.openBasedir`, or set
   `hardening.isolation.enable = false` for that site.
 - `cgi.fix_pathinfo` is `0` in every pool.
+- `hardening.disableFileEdit` is `true`: the plugin and theme editors of
+  wp-admin disappear (`DISALLOW_FILE_EDIT`, set by a must-use plugin). Set it
+  to `false` for a site that uses them. `hardening.disableFileMods` (off) also
+  forbids installing and updating from wp-admin.
 
 The pools restart on the switch. Check each site afterwards
 (`journalctl -u phpfpm-<appName>` shows `open_basedir restriction in effect`).
