@@ -433,6 +433,56 @@ let
         };
       };
     };
+    testWordpressMuPlugins =
+      let
+        c = eval (
+          lib.recursiveUpdate wordpress {
+            services.muelle.wordpress.sites.shop.imageSizes.disable = [
+              "1536x1536"
+              "2048x2048"
+            ];
+            services.muelle.wordpress.sites.blog.hardening.restUsers = false;
+          }
+        );
+        env = n: c.systemd.services."muelle-wp-mu-plugins-${n}".environment;
+        links =
+          n: lib.filter (l: l != [ "" ]) (map (lib.splitString " ") (lib.splitString "\n" (env n).LINKS));
+        names = n: map lib.head (links n);
+      in
+      {
+        expr = {
+          # shop: both plugins, page cache purged on change; blog: both off, removed if ours
+          shop = {
+            names = names "wpstore";
+            remove = (env "wpstore").REMOVE;
+            cache = (env "wpstore").CACHE_DIR;
+            owner = (env "wpstore").OWNER;
+          };
+          blog = {
+            names = names "wpblog";
+            remove = (env "wpblog").REMOVE;
+            cache = (env "wpblog").CACHE_DIR;
+          };
+          hardeningFile = lib.hasSuffix "-hardening.php" (lib.last (lib.head (links "wpstore")));
+        };
+        expected = {
+          shop = {
+            names = [
+              "muelle-hardening.php"
+              "muelle-image-sizes.php"
+            ];
+            remove = "";
+            cache = "/var/cache/nginx/wpstore";
+            owner = "wpstore";
+          };
+          blog = {
+            names = [ ];
+            remove = "muelle-hardening.php muelle-image-sizes.php";
+            cache = "";
+          };
+          hardeningFile = true;
+        };
+      };
     testWordpressVhost =
       let
         c = eval wordpress;
