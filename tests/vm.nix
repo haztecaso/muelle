@@ -332,6 +332,18 @@
         machine.succeed(f"{cache} | grep -i hit")
         machine.succeed(f"{wp} -o /dev/null -w '%{{http_code}}' https://wp.test/purge/ | grep 200")
         machine.succeed(f"{cache} | grep -i miss")
+        # wp-config.php private to the site's user: tmpfiles corrects a loose one
+        machine.succeed("touch /var/www/wordpress/wp.test/wp-config.php && chmod 666 /var/www/wordpress/wp.test/wp-config.php")
+        machine.succeed("systemd-tmpfiles --create")
+        machine.succeed("test \"$(stat -c '%a %U %G' /var/www/wordpress/wp.test/wp-config.php)\" = '600 wpwp wpwp'")
+        machine.succeed("rm /var/www/wordpress/wp.test/wp-config.php")
+        # PHP is confined to the site: its own files yes, the rest of the host no
+        machine.succeed("echo secret > /var/lib/outside && chmod 644 /var/lib/outside")
+        machine.succeed("echo '<?php echo file_exists(__FILE__) ? \"own\" : \"no\"; echo @file_get_contents(\"/var/lib/outside\") === false ? \"|blocked\" : \"|open\";' > /var/www/wordpress/wp.test/probe.php")
+        machine.succeed(f"{wp} https://wp.test/probe.php | grep -F 'own|blocked'")
+        machine.succeed("rm /var/www/wordpress/wp.test/probe.php /var/lib/outside")
+        # the pool's socket is only for nginx
+        machine.succeed("test \"$(stat -c '%a %U' /run/phpfpm/wpwp.sock)\" = '660 nginx'")
         # database and user, authenticated through the unix socket as the site user
         machine.succeed("runuser -u wpwp -- mysql -N -e 'select 1' wpwp")
         machine.fail("runuser -u nobody -- mysql -N -e 'select 1' wpwp")

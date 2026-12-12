@@ -537,6 +537,89 @@ let
           ];
         };
       };
+    # wp-config.php private to the site's user; the pools confined to their site
+    testWordpressIsolation =
+      let
+        c = eval (
+          wordpress
+          // {
+            services.muelle.wordpress.sites = {
+              blog.domain = "www.blog.test";
+              shop = {
+                domain = "shop.test";
+                appName = "wpstore";
+                isolation.openBasedir = [ "/srv/fonts" ];
+                isolation.disableFunctions = [
+                  "exec"
+                  "system"
+                ];
+              };
+              open = {
+                domain = "open.test";
+                isolation.enable = false;
+              };
+              # inside another site's root: not hidden from it, nor it from that site
+              nested = {
+                domain = "nested.test";
+                root = "/var/www/wordpress/shop.test/sub";
+              };
+            };
+            services.mysql.package = pkgs.mariadb;
+          }
+        );
+        pool = name: c.services.phpfpm.pools.${name};
+        unit = name: c.systemd.services."phpfpm-${name}".serviceConfig;
+      in
+      {
+        expr = {
+          tmpfiles = lib.filter (lib.hasInfix "wp-config.php") c.systemd.tmpfiles.rules;
+          socket = {
+            "listen.mode" = (pool "wpblog").settings."listen.mode";
+            group = (pool "wpblog").settings."listen.group";
+          };
+          basedir = (pool "wpstore").settings."php_admin_value[open_basedir]";
+          blogBasedir = (pool "wpblog").settings."php_admin_value[open_basedir]";
+          disabled = (pool "wpstore").phpOptions.disable_functions;
+          blogDisabled = (pool "wpblog").phpOptions ? disable_functions;
+          fixPathinfo = (pool "wpblog").phpOptions."cgi.fix_pathinfo";
+          hidden = {
+            blog = (unit "wpblog").InaccessiblePaths;
+            shop = (unit "wpstore").InaccessiblePaths;
+          };
+          openBasedir = (pool "wpopen").settings ? "php_admin_value[open_basedir]";
+          openHidden = (unit "wpopen") ? InaccessiblePaths;
+        };
+        expected = {
+          tmpfiles = [
+            "z /var/www/wordpress/www.blog.test/wp-config.php 0600 wpblog wpblog -"
+            "z /var/www/wordpress/shop.test/sub/wp-config.php 0600 wpnested wpnested -"
+            "z /var/www/wordpress/open.test/wp-config.php 0600 wpopen wpopen -"
+            "z /var/www/wordpress/shop.test/wp-config.php 0600 wpstore wpstore -"
+          ];
+          socket = {
+            "listen.mode" = "0660";
+            group = "nginx";
+          };
+          basedir = "/var/www/wordpress/shop.test:/tmp:/nix/store:/dev/urandom:/srv/fonts";
+          blogBasedir = "/var/www/wordpress/www.blog.test:/tmp:/nix/store:/dev/urandom";
+          disabled = "exec,system";
+          blogDisabled = false;
+          fixPathinfo = 0;
+          hidden = {
+            blog = [
+              "-/var/www/wordpress/shop.test/sub"
+              "-/var/www/wordpress/open.test"
+              "-/var/www/wordpress/shop.test"
+            ];
+            shop = [
+              "-/var/www/wordpress/www.blog.test"
+              "-/var/www/wordpress/open.test"
+            ];
+          };
+          openBasedir = false;
+          openHidden = false;
+        };
+      };
     testWordpressStack =
       let
         c = eval wordpress;

@@ -45,6 +45,12 @@ wp-admin or with wp-cli, which muelle installs.
   `/var/log/nginx/<logFilePrefix>-{error,access}.log` (default prefix:
   `appName`).
 
+- `wp-config.php` of each site, adjusted on every switch (systemd-tmpfiles)
+  to mode `0600`, owned by the site's user: it holds the keys and salts
+  (and a password, if the site has one), and the pools of other sites could
+  otherwise read or rewrite it. A file that does not exist is left alone.
+  A `wp-config.php` one directory above `root` is not covered.
+
 With `caching.enable`, nginx caches PHP responses for `caching.time`
 (default 30 days), except POST requests, requests with a query string,
 wp-admin, feeds, sitemaps and logged-in users or commenters. Responses
@@ -75,6 +81,32 @@ each switch, so a deleted or edited link is restored, and removed again if the
 option is turned off. When it changes anything it also empties the site's
 page cache (`caching.enable`): without that, nginx keeps serving the cached
 `200` of `/wp-json/wp/v2/users` for as long as `caching.time`.
+
+## Isolation between sites
+
+Sites share the host, so a vulnerable plugin in one must not reach the
+others. With `isolation.enable` (the default) each site's php-fpm pool:
+
+- may only access the site's `root`, `/tmp` (private to the pool's unit)
+  and `/nix/store` (PHP's `open_basedir`);
+- runs in a unit where the roots of the other sites are inaccessible, so
+  not even a program started by PHP can read them;
+- listens on a socket (`0660`) only nginx can open;
+- does not execute `image.jpg` for a request to `/uploads/image.jpg/x.php`
+  (`cgi.fix_pathinfo = 0`).
+
+If a plugin needs another path (a shared library, a directory outside
+`root`), add it with `isolation.openBasedir`; if it needs to run programs
+you can leave `isolation.disableFunctions` empty (the default) or list the
+functions the site does not need (`exec`, `passthru`, `proc_open`,
+`shell_exec`, `system`). `isolation.enable = false` restores the previous
+behaviour for a site. A plugin that stops working after the upgrade shows
+`open_basedir restriction in effect` in the pool's journal
+(`journalctl -u phpfpm-<appName>`).
+
+Files in `root` are still owned by the site's user, which PHP can write:
+that is what lets wp-admin update core and plugins. See the
+[Host contract](../explanation/host-contract.md#wordpress-sites).
 
 ## Installing WordPress
 

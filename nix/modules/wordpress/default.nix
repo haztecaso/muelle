@@ -134,6 +134,40 @@ let
             generated must-use plugin.
           '';
         };
+        isolation = {
+          enable = mkOption {
+            type = types.bool;
+            default = true;
+            description = ''
+              Confine the site's php-fpm pool to the site: PHP may only
+              access `root`, `/tmp` and `/nix/store` (`open_basedir`) and the
+              pool's unit cannot see the other sites' roots. Turn it off for
+              a site whose plugins need to reach elsewhere on the host.
+            '';
+          };
+          openBasedir = mkOption {
+            type = types.listOf types.str;
+            default = [ ];
+            example = [ "/var/lib/shared-fonts" ];
+            description = "Further paths PHP may access, added to `open_basedir`.";
+          };
+          disableFunctions = mkOption {
+            type = types.listOf types.str;
+            default = [ ];
+            example = [
+              "exec"
+              "passthru"
+              "proc_open"
+              "shell_exec"
+              "system"
+            ];
+            description = ''
+              PHP functions to disable in the pool (`disable_functions`).
+              Empty by default: some plugins run programs. Disabling the
+              ones above is a good hardening for a site that does not need them.
+            '';
+          };
+        };
         backup = {
           enable = mkOption {
             type = types.bool;
@@ -290,6 +324,14 @@ in
         groups.${s.appName} = { };
       }) sites
     );
+
+    # wp-config.php holds the keys and salts (and a password, if the site has
+    # one): only the site's user reads it. `z` only adjusts what exists, as
+    # muelle does not create the installation. It is applied on every switch,
+    # so a plugin or a restore that loosens it is corrected.
+    systemd.tmpfiles.rules = lib.mapAttrsToList (
+      _: s: "z ${s.root}/wp-config.php 0600 ${s.appName} ${s.appName} -"
+    ) sites;
 
     environment.systemPackages = mkIf (sites != { }) [ pkgs.wp-cli ];
   };

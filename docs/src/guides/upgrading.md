@@ -3,6 +3,23 @@
 Changes to the host configuration needed when updating the flake input.
 Releases not listed need none.
 
+## Next release: WordPress sites are isolated from each other
+
+Host changes (WordPress sites are experimental, so this is a minor change).
+The action and the payload are unchanged. On the first switch:
+
+- `wp-config.php` of each site becomes `0600`, owned by the site's user. Any
+  other reader (a script as another user) stops working.
+- Each site's php-fpm pool is limited to its `root`, `/tmp` and `/nix/store`
+  (`open_basedir`), cannot see the other sites' roots, and listens on a
+  socket only nginx can open. If a plugin needs another path, add it with
+  `wordpress.sites.<name>.isolation.openBasedir`, or set
+  `isolation.enable = false` for that site.
+- `cgi.fix_pathinfo` is `0` in every pool.
+
+The pools restart on the switch. Check each site afterwards
+(`journalctl -u phpfpm-<appName>` shows `open_basedir restriction in effect`).
+
 ## v4.5.0: executors and backup previews
 
 New, off by default, and experimental: `services.muelle.executors`,
