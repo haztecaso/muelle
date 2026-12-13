@@ -29,7 +29,8 @@ With any `wordpress.sites`:
   package (`services.mysql.package`, e.g. `pkgs.mariadb`) and settings.
   Each site's database user authenticates through the unix socket as the
   site's system user.
-- php-fpm pools run with nixpkgs' default `pkgs.php`.
+- php-fpm pools run with nixpkgs' default `pkgs.php` and `UMask=0022`, so
+  nginx (another user) can read what PHP creates.
 - nginx is built with the brotli module, and with `caching.enable` also
   cache-purge (`services.nginx.additionalModules`), so the host's nginx
   package must accept them. Cached pages go to `/var/cache/nginx/<appName>`.

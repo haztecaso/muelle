@@ -635,6 +635,7 @@ let
           disabled = (pool "wpstore").phpOptions.disable_functions;
           blogDisabled = (pool "wpblog").phpOptions ? disable_functions;
           fixPathinfo = (pool "wpblog").phpOptions."cgi.fix_pathinfo";
+          umask = (unit "wpblog").UMask;
           hidden = {
             blog = (unit "wpblog").InaccessiblePaths;
             shop = (unit "wpstore").InaccessiblePaths;
@@ -680,6 +681,7 @@ let
           disabled = "exec,system";
           blogDisabled = false;
           fixPathinfo = 0;
+          umask = "0022";
           hidden = {
             blog = [
               "-/var/www/wordpress/shop.test/sub"

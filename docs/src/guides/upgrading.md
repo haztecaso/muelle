@@ -19,6 +19,10 @@ The action and the payload are unchanged. On the first switch:
   `wordpress.sites.<name>.hardening.isolation.openBasedir`, or set
   `hardening.isolation.enable = false` for that site.
 - `cgi.fix_pathinfo` is `0` in every pool.
+- Pools run with `UMask=0022` instead of nixpkgs' `0007`: files PHP creates
+  (e.g. a WebP converter's copies) were `0660` and nginx answered 403 for
+  them. Files already created that way stay `0660`:
+  `chmod -R o+rX <root>/wp-content` once per site.
 - `hardening.disableFileEdit` is `true`: the plugin and theme editors of
   wp-admin disappear (`DISALLOW_FILE_EDIT`, set by a must-use plugin). Set it
   to `false` for a site that uses them. `hardening.disableFileMods` (off) also

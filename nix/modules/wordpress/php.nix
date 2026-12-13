@@ -70,5 +70,12 @@ in
         };
       }) sites
     );
+
+    # nixpkgs runs pools with UMask=0007: what PHP creates (a plugin's image
+    # conversions, a cache) is 0660 and nginx, not in the site's group, gets
+    # 403 serving it. 0022 keeps new files world-readable, as WordPress expects
+    systemd.services = lib.mapAttrs' (
+      _: s: lib.nameValuePair "phpfpm-${s.appName}" { serviceConfig.UMask = lib.mkForce "0022"; }
+    ) sites;
   };
 }
