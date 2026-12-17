@@ -2,6 +2,10 @@
   description = "muelle: pull-based CI/CD for static sites on a NixOS host";
 
   inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
+  inputs.openspec = {
+    url = "github:Fission-AI/OpenSpec";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
   inputs.git-hooks = {
     url = "github:cachix/git-hooks.nix";
     inputs.nixpkgs.follows = "nixpkgs";
@@ -11,6 +15,7 @@
     {
       self,
       nixpkgs,
+      openspec,
       git-hooks,
     }:
     let
@@ -128,6 +133,7 @@
               pkgs.commitizen
               pkgs.nixfmt
               pkgs.actionlint
+              openspec.packages.${pkgs.stdenv.hostPlatform.system}.default
             ]
             ++ hooks.enabledPackages;
             env.UV_PYTHON_DOWNLOADS = "never";

@@ -19,8 +19,7 @@ permissions:
 # script as locally (`scripts/check`). Two jobs, named after the required checks
 # on main: `lint` runs tiers 0 and 1 (instant and seconds), `check` runs tiers 2
 # and 3 (builds and the NixOS VM tests) and the composite action smoke test, which
-# only makes sense on a runner. `openspec` is skipped: its CLI is not in the dev
-# shell, and the git hook validates it on commit.
+# only makes sense on a runner.
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -34,7 +33,7 @@ jobs:
           fetch-depth: 0
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       - name: scripts/check run --tier 1
-        run: nix develop --command scripts/check run --all --tier 1 --skip openspec --range "$RANGE"
+        run: nix develop --command scripts/check run --all --tier 1 --range "$RANGE"
 
   check:
     runs-on: ubuntu-latest
