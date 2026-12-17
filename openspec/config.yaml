@@ -1,0 +1,97 @@
+schema: muelle-spec-plan
+
+# `context` reaches every artifact and also explore, create, apply and archive.
+# `rules` apply only while writing the artifact they are keyed by.
+context: |
+  muelle is a public, generic library. Never write an operator's specifics
+  (host names, IP addresses, networks, domains, site lists, users, backup
+  destinations) in specs, plans, code, docs, tests or commits; tests use `*.test`
+  names. Everything is written in English.
+
+  Backlog. Ideas, bugs, notes and explorations live as markdown files in `backlog/`
+  (not under `openspec/`, and never as GitHub issues). The folder is the state:
+  `inbox/`, `open/`, `closed/`. Items are referred to by their three digit
+  number. Use `scripts/backlog` (list, show, new, triage, close, sync, check); it
+  is the only way to create or move items. A change lists the items it resolves
+  in the TOML frontmatter of `plan.md` (`backlog = [7]`, or `[]`). The workflow is not a fixed sequence:
+  an item may be captured before, during or after an exploration, and a change may
+  start from an exploration without any item.
+
+  Ending an exploration. When an exploration reaches a conclusion, offer the user
+  two ways forward and wait for their answer: save what was learned and what is
+  still open as a backlog item (`scripts/backlog new --origin explore ...`, body
+  from stdin), or capture it as a change with propose. Write nothing before the
+  user confirms.
+
+  Checks. `scripts/check list` says which checks exist, what each costs and when
+  to run it. Cheap ones run after every task; the slow ones (package build, documentation
+  build, NixOS VM tests) only when the work touches what they cover, and ask the user
+  first if you are unsure. Commits follow Conventional Commits. Never push to
+  `main`, create a tag or run `scripts/release`: those are the maintainer's.
+
+  Rules of the project that every change must respect:
+  - Every assumption muelle makes about the host (auth gate, headers set by a
+    proxy, ACME certificates, DNS, services managed by NixOS) is stated
+    explicitly in the specs; a change that adds one states it in its spec delta.
+  - Coupling to GitHub, borg, a web stack or the host topology goes through
+    ports and adapters: one adapter until a second is needed.
+  - muelle never depends on a specific identity provider, network layout or host
+    topology: they are options. An operator's configuration depends on muelle,
+    never the reverse.
+  - Semver with two public interfaces: the NixOS module options (Host) and the
+    action and payload (CI action). Deprecate first, remove later, and batch
+    removals in the next major. A breaking option change gets no alias: use
+    `lib.mkRemovedOptionModule` with a message pointing to the new option, and
+    tell operators how to migrate.
+
+rules:
+  glossary:
+    - Terms are English and domain terms, not class or option names.
+  specs:
+    - Examples use `*.test` names, never real hosts or addresses.
+  plan:
+    - When the change adds a host assumption, include it in a spec delta.
+    - When the change breaks a NixOS option, include the `mkRemovedOptionModule` and the migration note for operators in the same phase.
+    - State in Decisions whether the CI action (`action.yml`, `muelle.client`, `muelle.protocol`) is unchanged.
+
+operations:
+  apply:
+    guidance:
+      - "Commit messages follow Conventional Commits (`type(scope): subject`); use the scope `host` for NixOS module changes and `action` for the CI action and payload."
+      - Never push, tag or release.
+  archive:
+    guidance:
+      - Archiving updates the glossary and the backlog; commit those changes together with the archive.
+
+lifecycle:
+  actions:
+    check-backlog:
+      title: Check the backlog links of the change
+      description: Verifies that plan.md lists real, open backlog items before any code is written.
+      instructions: |
+        Run `scripts/backlog check --change <change-name>`. Fix every error before continuing.
+        Warnings are for the user: tell them about `backlog = []` or blocked items and carry on unless they say otherwise.
+    merge-glossary:
+      title: Merge the glossary delta
+      description: Applies the change's glossary.md to the project GLOSSARY.md.
+      instructions: |
+        Read `glossary.md` in the change. If it says `No glossary changes.`, do nothing.
+        Otherwise update `GLOSSARY.md` at the repository root: add each `Added` term in alphabetical order,
+        replace the definition of each `Changed` term, and move each `Retired` term to the `Retired terms`
+        section as "`Term`: replaced by `New term` (change name)". Keep the entry format of the file.
+    sync-backlog:
+      title: Sync the backlog
+      description: Moves the items of the archived change to backlog/closed.
+      instructions: |
+        Run `scripts/backlog sync`, then `scripts/backlog check`. Items cited by the archived plan end up in
+        `backlog/closed/` with `closed = "implemented"`.
+  triggers:
+    - on: change.apply.before
+      action: check-backlog
+      mode: auto
+    - on: change.archive.before
+      action: merge-glossary
+      mode: auto
+    - on: change.archive.completed
+      action: sync-backlog
+      mode: auto

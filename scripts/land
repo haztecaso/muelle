@@ -1,0 +1,101 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.14"
+# dependencies = ["loguru>=0.7"]
+#
+# [tool.ty.environment]
+# root = ["."]  # sibling modules (_common.py)
+# ///
+"""Merge a change branch into main with a merge commit, after the checks it requires pass.
+
+    scripts/land [BRANCH] [--keep]
+
+The merge is made first, without committing, and the checks run on the merged
+tree (tier 3 included when the changes touch what it covers), so what is
+verified is exactly what lands on main. If anything fails the merge is
+aborted and main is untouched. Nothing is pushed: pushing runs the pre-push gate.
+"""
+
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+from loguru import logger
+
+from _common import ScriptError, configure_logging, run_git
+
+ROOT = Path(__file__).resolve().parent.parent
+MAIN = "main"
+
+
+class LandError(ScriptError):
+    pass
+
+
+def git(*args: str, check: bool = True) -> str:
+    return run_git(*args, cwd=ROOT, check=check, error=LandError)
+
+
+def land(branch: str | None, keep: bool) -> int:
+    current = git("rev-parse", "--abbrev-ref", "HEAD")
+    branch = branch or current
+    if branch == MAIN:
+        raise LandError("name the branch to land, or check it out: main cannot be merged into itself")
+    if subprocess.run(["git", "rev-parse", "--verify", "-q", f"refs/heads/{branch}"], cwd=ROOT, check=False).returncode:
+        raise LandError(f"no local branch {branch!r}")
+    if git("status", "--porcelain"):
+        raise LandError("the working tree is not clean: commit or stash first")
+    if subprocess.run([str(ROOT / "scripts" / "check"), "doctor"], cwd=ROOT, check=False).returncode:
+        raise LandError("`scripts/check doctor` reports problems; fix them first")
+
+    if current != MAIN:
+        git("switch", MAIN)
+    logger.info(f"merging {branch} into {MAIN}")
+    merge = subprocess.run(
+        ["git", "merge", "--no-ff", "--no-commit", branch], cwd=ROOT, capture_output=True, text=True, check=False
+    )
+    if merge.returncode != 0:
+        subprocess.run(["git", "merge", "--abort"], cwd=ROOT, check=False, capture_output=True)
+        git("switch", current)
+        raise LandError(f"the merge does not apply cleanly; rebase or merge {MAIN} into {branch} first\n{merge.stdout}")
+    if "Already up to date" in merge.stdout:
+        git("switch", current)
+        raise LandError(f"{branch} has nothing that main lacks")
+
+    checks = subprocess.run(
+        [str(ROOT / "scripts" / "check"), "run", "--tier", "3", "--base", "HEAD", "--range", f"{MAIN}..{branch}"],
+        cwd=ROOT,
+        check=False,
+    )
+    if checks.returncode != 0:
+        subprocess.run(["git", "merge", "--abort"], cwd=ROOT, check=False, capture_output=True)
+        git("switch", current)
+        raise LandError(f"checks failed: main is untouched, you are back on {current}")
+
+    git("commit", "--no-edit")
+    logger.info(f"landed {branch} on {MAIN}: {git('rev-parse', '--short', 'HEAD')}")
+    if not keep:
+        git("branch", "-d", branch)
+        logger.info(f"deleted branch {branch}")
+    logger.info("not pushed: `git push` runs the pre-push gate")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="land", description=(__doc__ or "").split("\n\n")[0])
+    parser.add_argument("branch", nargs="?", help="branch to merge (default: the current one)")
+    parser.add_argument("--keep", action="store_true", help="do not delete the branch afterwards")
+    args = parser.parse_args()
+    configure_logging()
+    try:
+        return land(args.branch, args.keep)
+    except LandError as exc:
+        logger.error(str(exc))
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

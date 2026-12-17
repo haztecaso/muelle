@@ -64,11 +64,14 @@ not checked). Pushes to `main` deploy it to GitHub Pages (`pages.yml`).
 
 ## CI and releases
 
-`main` is protected: changes land through pull requests once the two `ci`
-jobs pass: `lint` (actionlint, SHA pins, nixfmt, flake evaluation, ruff, ty)
-and `check` (pytest, a smoke test of the composite action, and
-`nix flake check` with the package, module eval tests, docs and the NixOS VM
-test on a KVM-enabled runner).
+Work happens on short-lived branches (any name but `main`; `change/<name>` for
+OpenSpec changes), merged into `main` with `scripts/land` (a merge commit). The checks live in `checks.toml`, in tiers by
+cost; `scripts/check list` shows them and `scripts/check run` runs the ones the
+changed files require. Git hooks (installed by `nix develop`, or `direnv allow`)
+run them on commit and push, and `scripts/check doctor` verifies the setup. The
+`ci` workflow runs the same manifest with the same script on `main` and on pull
+requests (`lint`: tiers 0 and 1; `check`: tiers 2 and 3 and a smoke test of the
+composite action).
 
 Every third-party action, including `actions/setup-python` inside the
 composite action and the Pages actions, is pinned by commit SHA (`lint`
@@ -84,8 +87,10 @@ new options ship in a minor next to the ones they replace, the old ones
 warn, and removals are batched into the next major, each with an entry in
 [Upgrade notes](guides/upgrading.md).
 
-To release, tag a commit on `main` with `vX.Y.Z` and push the tag (only
-with the maintainer's approval): `release.yml` creates the GitHub release
+Production is a version tag. The maintainer runs `scripts/release`: it checks
+that `main` is clean and every check passes, bumps the version and the
+changelog with commitizen, tags the release and, after asking, pushes `main`
+and the tag. `release.yml` creates the GitHub release
 and moves the floating major tag. Its notes start with a **Host** section
 pointing to the upgrade notes and a **CI action** section that says when
 the action (`action.yml`, `muelle.client`, `muelle.protocol`) is unchanged
