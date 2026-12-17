@@ -2,6 +2,7 @@ import dataclasses
 import io
 import json
 import socketserver
+import tempfile
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -21,11 +22,18 @@ from muelle.sites import ActionError
 
 
 @pytest.fixture
-def config(tmp_path: Path) -> Config:
+def socket_path() -> Iterator[Path]:
+    # AF_UNIX paths hold about 108 bytes: tmp_path can exceed that with a long TMPDIR or a long test id
+    with tempfile.TemporaryDirectory(prefix="muelle-", dir="/tmp") as folder:
+        yield Path(folder) / "helper.sock"
+
+
+@pytest.fixture
+def config(tmp_path: Path, socket_path: Path) -> Config:
     cfg = make_config(tmp_path)
     shop = dataclasses.replace(cfg.sites["shop"], domain="shop.test")
     previews = PreviewConfig(
-        executor="local", scratch_dir=tmp_path / "s", run_dir=tmp_path / "r", socket=tmp_path / "helper.sock",
+        executor="local", scratch_dir=tmp_path / "s", run_dir=tmp_path / "r", socket=socket_path,
         user="u", web_group="g", default_ttl=3600, max_ttl=86400, max_previews=3,
         mariadb=Path("/m"), php=Path("/p"), php_ini=Path("/p.ini"), nginx=Path("/n"),
     )  # fmt: skip
@@ -55,8 +63,8 @@ class FakeHelper(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
 
 
 @pytest.fixture
-def local(config: Config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeHelper]:
-    helper = FakeHelper(tmp_path / "helper.sock")
+def local(config: Config, tmp_path: Path, socket_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeHelper]:
+    helper = FakeHelper(socket_path)
     threading.Thread(target=helper.serve_forever, daemon=True).start()
     (tmp_path / "jobs").mkdir()
     assert config.previews
