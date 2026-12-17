@@ -10,7 +10,16 @@ issues. Manage it with `scripts/backlog` (`--help` for the commands).
   `plan.md`.
 - Frontmatter is TOML between `+++` lines: `title`, `type` (bug, idea, task,
   note, exploration, epic), `origin` (explore, manual, bug-report), `created`
-  (a TOML date), optional `blocked_by = [3]`.
+  (a TOML date), and optionally `blocked_by = [3]`, `labels = ["roadmap"]` (free
+  lowercase tags), `github = 12` and `prs = [34]` (the issue it was imported from
+  and the pull requests that resolved it, kept as history).
+- Link items with `[[007]]` anywhere in the text (not inside code). `check` fails
+  on links to items that do not exist; `show` lists what an item links to and
+  what links to it.
+- Comments go in a last section `## Comments`, each under a heading with its UTC
+  time, `### 2026-12-10T14:03:00Z`, in chronological order. Use headings of level
+  4 or deeper inside a comment. `scripts/backlog comment 7 --body "..."` adds one
+  with the current time.
 - `scripts/backlog new` with no options opens `$EDITOR` on a template (`backlog/new.md`),
   validates it when you close the editor and saves it, named after its title; with `--title` it is
   non-interactive (this is what agents use).

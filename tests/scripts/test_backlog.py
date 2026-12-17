@@ -7,7 +7,7 @@ from .conftest import load_script
 
 backlog = load_script("backlog")
 
-ITEM = '+++\ntitle = "{title}"\ntype = "{type}"\ncreated = 2026-12-01\n{extra}+++\n\nbody\n'
+ITEM = '+++\ntitle = "{title}"\ntype = "{type}"\ncreated = 2026-12-01\n{extra}+++\n{body}'
 
 
 @pytest.fixture
@@ -20,9 +20,17 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def item(repo: Path, state: str, name: str, extra: str = "", title: str = "Some item", kind: str = "idea") -> Path:
+def item(
+    repo: Path,
+    state: str,
+    name: str,
+    extra: str = "",
+    title: str = "Some item",
+    kind: str = "idea",
+    body: str = "\nbody\n",
+) -> Path:
     path = repo / "backlog" / state / name
-    path.write_text(ITEM.format(title=title, type=kind, extra=extra))
+    path.write_text(ITEM.format(title=title, type=kind, extra=extra, body=body))
     return path
 
 
@@ -396,3 +404,72 @@ def test_new_in_editor_rejects_unknown_blockers(repo: Path, editor, monkeypatch:
 def test_new_without_a_terminal_needs_a_title(repo: Path) -> None:
     assert run("new") == 1  # pytest has no tty
     assert run("new", "--body", "x") == 1
+
+
+# links and comments ----------------------------------------------------------------
+
+
+def test_links_are_extracted_and_must_exist(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    item(repo, "open", "001-a.md", body="See [[002]] and `[[009]]` in code.\n\n```\n[[008]]\n```\n")
+    item(repo, "open", "002-b.md")
+    assert run("check") == 0  # links in code are examples, not links
+    loaded = backlog.load()
+    assert loaded.by_id()[1].links == {2}
+    assert run("show", "2") == 0
+    assert "linked from: 001" in capsys.readouterr().out
+    item(repo, "open", "001-a.md", body="\nGone: [[005]]\n")
+    assert run("check") == 1
+    assert "unknown item [[005]]" in capsys.readouterr().err
+
+
+COMMENTS = (
+    "\nBody.\n\n## Comments\n\n### 2026-12-10T14:03:00Z\n\nFirst.\n\n#### Detail\n\n"
+    "### 2026-12-11T09:00:00Z\n\nSecond.\n"
+)
+
+
+def test_comments_are_parsed(repo: Path) -> None:
+    item(repo, "open", "001-a.md", body=COMMENTS)
+    (loaded_item,) = backlog.load().items
+    assert [c.at.isoformat() for c in loaded_item.comments] == [
+        "2026-12-10T14:03:00+00:00",
+        "2026-12-11T09:00:00+00:00",
+    ]
+    assert "#### Detail" in loaded_item.comments[0].text
+    assert run("check") == 0
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "\n## Comments\n\n### yesterday\n\nx\n",  # not a timestamp
+        "\n## Comments\n\n### 2026-12-10 14:03\n\nx\n",  # not RFC 3339 UTC
+        "\n## Comments\n\n### 2026-13-10T14:03:00Z\n\nx\n",  # no such month
+        "\n## Comments\n\nloose text\n\n### 2026-12-10T14:03:00Z\n\nx\n",
+        "\n## Comments\n\n### 2026-12-11T09:00:00Z\n\nb\n\n### 2026-12-10T14:03:00Z\n\na\n",  # out of order
+        "\n## Comments\n\n### 2026-12-10T14:03:00Z\n\nx\n\n## Other\n",  # level 2 heading inside
+    ],
+)
+def test_bad_comments_are_rejected(repo: Path, bad: str) -> None:
+    item(repo, "open", "001-a.md", body=bad)
+    assert run("check") == 1
+
+
+def test_comment_command_appends_with_a_timestamp(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    item(repo, "open", "001-a.md")
+    assert run("comment", "1", "--body", "first [[001]]") == 0
+    assert run("comment", "1", "--body", "second") == 0
+    (loaded_item,) = backlog.load().items
+    assert [c.text for c in loaded_item.comments] == ["first [[001]]", "second"]
+    assert (repo / "backlog/open/001-a.md").read_text().count("## Comments") == 1
+    assert run("comment", "1", "--body", "# bad heading") == 1
+    assert run("comment", "1", "--body", " ") == 1
+    assert run("comment", "1") == 1  # no terminal, no body
+    assert run("check") == 0
+
+
+def test_labels_github_and_prs_are_validated(repo: Path) -> None:
+    item(repo, "open", "001-a.md", 'labels = ["roadmap", "web-ui"]\ngithub = 12\nprs = [34, 35]\n')
+    assert run("check") == 0
+    item(repo, "open", "002-b.md", 'labels = ["Not Valid"]\n')
+    assert run("check") == 1
