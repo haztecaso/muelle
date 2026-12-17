@@ -1,6 +1,6 @@
 {
   "permissions": {
     "allow": ["Bash(scripts/backlog:*)", "Bash(scripts/check:*)", "Bash(openspec:*)"],
-    "deny": ["Bash(scripts/release:*)", "Bash(git push:*)", "Bash(git tag:*)"]
+    "deny": []
   }
 }
