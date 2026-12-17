@@ -10,4 +10,6 @@
 The system SHALL <!-- one behaviour, in one or two sentences -->.
 
 #### Scenario: <!-- scenario name -->
-- Given <!-- context -->, when <!-- action -->, then <!-- outcome -->
+- **GIVEN** <!-- context -->
+- **WHEN** <!-- action -->
+- **THEN** <!-- outcome -->
