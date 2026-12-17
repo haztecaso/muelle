@@ -43,7 +43,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         # two sections, one per public interface (docs/src/guides/versioning.md),
-        # prepended to the generated notes
+        # followed by the changelog section of the version
         run: |
           set -euo pipefail
           prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' "$GITHUB_SHA^" 2>/dev/null || true)
@@ -61,5 +61,10 @@ jobs:
             else
               echo "The action changed${prev:+ since $prev}: see the changes below and [Protocol versioning](https://haztecaso.github.io/muelle/explanation/protocol.html)."
             fi
+            echo
+            echo "## Changes"
+            echo
+            # the section commitizen wrote for this version when scripts/release bumped it
+            awk -v tag="$GITHUB_REF_NAME" '$0 ~ "^## " tag " " { found = 1; next } /^## / { found = 0 } found' CHANGELOG.md
           } > notes.md
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --notes-file notes.md
