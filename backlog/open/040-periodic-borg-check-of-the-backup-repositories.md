@@ -32,3 +32,9 @@ Split out of [[021]]; not covered by [[037]]. Low priority, not blocking any pha
 - [ ] Review ADR 0001 (decoupling): does this phase couple something new, or is it time to decouple something?
 - [ ] Review `docs/src/explanation/host-contract.md` and update it with any new host assumption.
 - [ ] Resolve the open decisions above (or record why they are deferred) before implementing.
+
+## Comments
+
+### 2026-12-17T09:34:39Z
+
+While checking the specs against the code: a destination that cannot be read currently replaces its last good facts in the site inventory, and orphans refresh only with the repositories (see [[048]]). A periodic borg check would add a third reader of the destinations; keep it in the units that hold the credentials and cache its result like the other facts.

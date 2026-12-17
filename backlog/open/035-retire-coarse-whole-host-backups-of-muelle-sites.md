@@ -56,3 +56,7 @@ Also from [[021]]: the restore test with the default excludes (notably regenerab
 - Prune per destination is `host` or `external`; an operator moving to append-only keys does it per destination, independently of this retirement.
 - Muelle's backups are shared-repo, per-site archives (`wordpress-<site>-<timestamp>`) with `muelle backups [site]` for the inventory and `stale` after `staleAfterHours` (default 36); use them to judge the validation period.
 - Default excludes (regenerable caches, other backup plugins' archives, image conversion copies) apply: what the coarse backups saved and muelle's do not is partly intentional, so the "what the old backups saved vs what muelle saves" comparison must account for them.
+
+### 2026-12-17T09:34:39Z
+
+Note from the baseline specs: `registerMysqlBackup` is specified as deprecated registration with the host's `services.mysqlBackup`. Also an archive whose site has `backup.enable = false` currently counts as an orphan (see [[049]]).

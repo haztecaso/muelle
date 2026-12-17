@@ -26,3 +26,9 @@ The muelle defaults cannot apply as they are: `X-Frame-Options: DENY` and `Conte
 ## Verification
 
 Eval tests on the WordPress vhost headers; VM test checks the headers on a WordPress site and that wp-admin still loads.
+
+## Comments
+
+### 2026-12-17T09:34:39Z
+
+Verification of the specs: the headers gap is wider than the WordPress vhost. WordPress pages send only the site's own `headers` (default none), the image location drops even those and sets a second Cache-Control (see [[056]]), and the backup preview vhosts send no security headers and strip the upstream CSP (see [[052]]). The spec state security headers only for static-site and host-domain vhosts, and the WordPress behaviour as current.

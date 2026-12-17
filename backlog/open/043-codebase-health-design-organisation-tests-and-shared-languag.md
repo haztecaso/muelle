@@ -135,3 +135,7 @@ Notes on how others approach shared vocabulary and agent guidance, and what an e
 - Hooks: formatter/linter on edit (`PostToolUse` on `Edit|Write`), a quicker suite on `Stop`; hooks always run, while guidance in `AGENTS.md` is advisory.
 - Mutation testing as a guard against weak tests written by agents; a language server plugin for diagnostics after edits.
 - Overlap to keep in mind: this environment already uses other skill packs, so adopting these wholesale would duplicate; copying and adapting individual ones is an option.
+
+### 2026-12-17T09:34:39Z
+
+Cleanups and renames found while checking the specs against the code are now captured as separate items: Python and Nix duplication and dead code in [[060]], operator-visible vocabulary in [[059]]; related bug clusters that touch the same files: [[045]], [[046]], [[047]], [[048]], [[050]], [[051]]. The specs use today's words; the glossary corrections proposed by the audit are listed with the change.

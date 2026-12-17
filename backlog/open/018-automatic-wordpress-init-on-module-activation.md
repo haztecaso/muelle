@@ -39,3 +39,7 @@ Blocked by [[016]] (done).
 ### 2026-12-10T15:00:37Z
 
 From [[016]] (PR #72): muelle does not create a WordPress site's `root` nor install WordPress. The manual steps are documented in `docs/src/guides/wordpress.md` ("Installing WordPress"): `install -d` owned by `appName`, `wp core download`, and `wp config create` with `DB_NAME`/`DB_USER` = `appName`, empty password and `DB_HOST=localhost:/run/mysqld/mysqld.sock` (unix socket auth). They are the starting point for automating init here.
+
+### 2026-12-17T09:34:39Z
+
+Related finding: the managed mu-plugins unit is a one-shot that re-runs only when its options change, so WordPress installed after activation is not picked up until reboot or a manual restart; see [[055]]. An init step on activation would share that trigger.
