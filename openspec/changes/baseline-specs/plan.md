@@ -3,11 +3,20 @@ name = "baseline-specs"
 description = "Describe what muelle does today as 13 capability specs and the first project glossary, with a few small code fixes where code and specs diverge."
 created_at = "2026-12-17T02:10:54Z"
 backlog = [54, 61, 62, 63, 64, 65, 66, 67, 68]
+last_implementation_at = "2026-12-17T13:44:15Z"
 
 [created_by]
 tool = "Claude Code"
 
 [created_by.model]
+name = "Claude Sonnet"
+version = "5.5"
+reasoning_effort = "low"
+
+[implemented_by]
+tool = "Claude Code"
+
+[implemented_by.model]
 name = "Claude Sonnet"
 version = "5.5"
 reasoning_effort = "low"
@@ -44,9 +53,9 @@ Related backlog items: 045 (worker), 046 (receiver), 047 (CI action).
 
 - `openspec validate baseline-specs --strict`: the specs keep the format.
 
-- [ ] Read each requirement against the code, the unit and property tests and the deploy subtests of `tests/vm.nix`; correct or drop what is not true.
-- [ ] Settle whether the failure status of a rejected request, a directory without an index answering 403 and the run URL of GitHub Enterprise need a requirement.
-- [ ] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
+- [x] Read each requirement against the code, the unit and property tests and the deploy subtests of `tests/vm.nix`; correct or drop what is not true.
+- [x] Settle whether the failure status of a rejected request and the run URL of GitHub Enterprise need a requirement: no, the specs say only that a rejection is an HTTP failure with its reason and that the run URL is sent for github.com (items 046 and 047).
+- [x] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
 
 ### Phase 2: review of previews
 
@@ -73,6 +82,7 @@ Related backlog items: 033 (headers), 054 (`appName`), 055 (mu-plugins), 056 (pa
 - `openspec validate baseline-specs --strict`: the specs keep the format.
 
 - [ ] Read each requirement against the Nix modules, `tests/eval.nix` and the site subtests of `tests/vm.nix`.
+- [ ] Decide whether a directory without an index answering 403 on the static hosts needs a requirement (item 058).
 - [ ] Decide whether the "only the site's own headers" requirement of WordPress stays until backlog item 033 is decided.
 - [ ] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
 
@@ -159,4 +169,4 @@ Resolves the items 054, 062, 063 and 064 entirely and the Nix half of 061.
 
 ## Next step
 
-Run `/openspec-apply-change` to implement the first phase.
+Run `/openspec-apply-change` to review the next phase, phase 2 (previews).
