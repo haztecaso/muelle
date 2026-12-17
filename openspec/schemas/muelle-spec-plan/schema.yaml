@@ -54,7 +54,7 @@ apply:
   requires: [plan]
   tracks: plan.md
   instruction: |
-    Before the first phase, run `scripts/check doctor` and fix what it reports. Work on a branch named `change/<change-name>` (create it from `main` if you are not on it already); never commit to `main`.
+    Before the first phase, run `scripts/check doctor` and fix what it reports. Work on a branch other than `main`, named after the work (`change/<change-name>` is the default; `feat/…`, `fix/…` and the like are fine); create it from `main` if you are not on one already, and never commit to `main`.
 
     Implement only the first phase with unchecked tasks and check off each task as you finish it.
     The phase's verification task runs `scripts/check run`, which picks the checks that the files you changed require; for anything it marks as slow or needing a VM, ask the user before running it if you did not touch what it covers.

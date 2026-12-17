@@ -64,8 +64,8 @@ not checked). Pushes to `main` deploy it to GitHub Pages (`pages.yml`).
 
 ## CI and releases
 
-Work happens on short-lived `change/<name>` branches, merged into `main` with
-`scripts/land` (a merge commit). The checks live in `checks.toml`, in tiers by
+Work happens on short-lived branches (any name but `main`; `change/<name>` for
+OpenSpec changes), merged into `main` with `scripts/land` (a merge commit). The checks live in `checks.toml`, in tiers by
 cost; `scripts/check list` shows them and `scripts/check run` runs the ones the
 changed files require. Git hooks (installed by `nix develop`, or `direnv allow`)
 run them on commit and push, and `scripts/check doctor` verifies the setup. The
