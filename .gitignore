@@ -6,3 +6,6 @@ __pycache__/
 .ruff_cache/
 _site/
 .hypothesis/
+.pre-commit-config.yaml
+.direnv/
+/backlog/new.md

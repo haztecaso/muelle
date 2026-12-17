@@ -1,0 +1,169 @@
+# The checks of muelle, in one place. Read by `scripts/check` (list, run, gate,
+# doctor) and by flake.nix, which turns the entries with a `hook` into git hooks.
+#
+# tier   0  instant, on every commit (git hook)
+#        1  fast (seconds to a minute): what an agent runs after each task and
+#           what a push of a branch requires
+#        2  medium (builds): required before a push to main or a tag
+#        3  slow (NixOS VM tests, need /dev/kvm): same, and always for a release
+# files  regular expression on paths; the check is required when the change
+#        touches a matching file, so a change that only edits the backlog needs
+#        only `backlog`. Absent: required for any change.
+# hook   git hook that runs it by itself: "pre-commit" or "commit-msg". The rest
+#        run through `scripts/check gate` (pre-push), `run`, `land` and `release`.
+# run    shell command from the repository root. Variables: CHECK_SYSTEM (nix
+#        system, e.g. x86_64-linux) and CHECK_RANGE (commits of this branch).
+
+[[check]]
+name = "backlog"
+tier = 0
+cost = "instant"
+hook = "pre-commit"
+files = '^(backlog|openspec/changes)/'
+run = "scripts/backlog check"
+description = "Backlog items and the plans that cite them are well formed and consistent."
+when = "Whenever the backlog or a change is edited. The only check a backlog-only edit needs."
+
+[[check]]
+name = "openspec"
+tier = 0
+cost = "instant"
+hook = "pre-commit"
+files = '^openspec/'
+needs = ["openspec"]
+run = "openspec validate --all --strict"
+description = "Specs, changes and config.yaml are valid for OpenSpec."
+when = "Whenever anything under openspec/ is edited."
+
+[[check]]
+name = "nixfmt"
+tier = 0
+cost = "instant"
+hook = "pre-commit"
+files = '\.nix$'
+run = "git ls-files -z '*.nix' | xargs -0 nixfmt --check"
+description = "Nix files are formatted."
+when = "After editing any .nix file."
+
+[[check]]
+name = "ruff-format"
+tier = 0
+cost = "instant"
+hook = "pre-commit"
+files = '\.py$|^scripts/|^pyproject\.toml$'
+run = "uv run ruff format --check"
+description = "Python is formatted (scripts included)."
+when = "After editing Python."
+
+[[check]]
+name = "ruff-check"
+tier = 0
+cost = "instant"
+hook = "pre-commit"
+files = '\.py$|^scripts/|^pyproject\.toml$'
+run = "uv run ruff check"
+description = "Python lint (pyflakes, isort, bugbear, bandit, pyupgrade and more)."
+when = "After editing Python."
+
+[[check]]
+name = "workflows"
+tier = 0
+cost = "instant"
+hook = "pre-commit"
+files = '^(\.github/workflows/|action\.yml$)'
+needs = ["actionlint"]
+run = '''
+actionlint
+# tags can be moved; local actions (./) are exempt
+if git grep -nE '^\s*(-\s+)?uses:\s+[^.[:space:]]' -- action.yml .github/workflows \
+    | grep -vE 'uses:\s+[^@[:space:]]+@[0-9a-f]{40}(\s|$)'; then
+  echo "pin these actions by full commit sha (uses: owner/repo@<sha> # vX.Y.Z)"
+  exit 1
+fi
+'''
+description = "Workflows pass actionlint and every third-party action is pinned by commit sha."
+when = "After editing a workflow or action.yml."
+
+[[check]]
+name = "commitizen"
+tier = 0
+cost = "instant"
+hook = "commit-msg"
+pass_filenames = true
+needs = ["cz"]
+run = "cz check --allow-abort --commit-msg-file"
+description = "The commit message follows Conventional Commits."
+when = "On every commit (git runs it). Messages that fail are rejected."
+
+[[check]]
+name = "ty"
+tier = 1
+cost = "seconds"
+files = '\.py$|^scripts/|^pyproject\.toml$|^uv\.lock$'
+run = "uv run ty check src tests scripts/*"
+description = "Type check of the package, the tests and the scripts."
+when = "After each task that touches Python."
+
+[[check]]
+name = "pytest"
+tier = 1
+cost = "seconds"
+files = '\.py$|^scripts/|^pyproject\.toml$|^uv\.lock$'
+run = "uv run pytest -q"
+description = "Unit, property and script tests (stdlib only, no network)."
+when = "After each task that touches Python."
+
+[[check]]
+name = "flake-eval"
+tier = 1
+cost = "seconds"
+files = '\.nix$|^flake\.lock$|^tests/|^nix/'
+run = "nix flake check --no-build --all-systems"
+description = "Every flake output evaluates on every system, module eval tests included."
+when = "After editing Nix code, options or the module eval tests."
+
+[[check]]
+name = "commit-messages"
+tier = 1
+cost = "instant"
+needs = ["cz"]
+run = '[ -z "$(git rev-list "$CHECK_RANGE")" ] || cz check --rev-range "$CHECK_RANGE"'
+description = "Every commit of the branch follows Conventional Commits, including those made with --no-verify."
+when = "Before pushing."
+
+[[check]]
+name = "package"
+tier = 2
+cost = "minutes"
+files = '^(src/|tests/(unit|property|scripts)/|package\.nix$|pyproject\.toml$|uv\.lock$|flake\.)'
+run = 'nix build ".#checks.$CHECK_SYSTEM.package" --no-link'
+description = "The package builds and its unit tests pass with nixpkgs' python."
+when = "Before merging a change that touches the package."
+
+[[check]]
+name = "config-parity"
+tier = 2
+cost = "minutes"
+files = '^(nix/|tests/|src/|flake\.)'
+run = 'nix build ".#checks.$CHECK_SYSTEM.config-parity" --no-link'
+description = "The NixOS module and the Python package agree on the JSON config."
+when = "Before merging a change to the module options or the config readers."
+
+[[check]]
+name = "docs"
+tier = 2
+cost = "minutes"
+files = '^(docs/|nix/|src/|action\.yml$|flake\.|README\.md$)'
+run = 'nix build ".#checks.$CHECK_SYSTEM.docs" ".#checks.$CHECK_SYSTEM.docs-links" --no-link'
+description = "The mdBook site builds (reference included) and its internal links resolve."
+when = "Before merging a change to docs, module options, the CLI or Python module docstrings."
+
+[[check]]
+name = "vm"
+tier = 3
+cost = "slow"
+needs = ["/dev/kvm"]
+files = '^(nix/|tests/vm|src/|package\.nix$|action\.yml$|flake\.)'
+run = 'nix build ".#checks.$CHECK_SYSTEM.vm" ".#checks.$CHECK_SYSTEM.vm-executor" --no-link -L'
+description = "NixOS VM tests: a real host with the module (static sites, WordPress, executors)."
+when = "Before merging to main when the module, the receiver or the worker changed. Takes minutes and needs KVM; not after every task."
