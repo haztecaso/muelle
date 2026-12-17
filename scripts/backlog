@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.14"
-# dependencies = ["loguru>=0.7", "pydantic>=2.11", "tomli-w>=1.2"]
+# dependencies = ["loguru>=0.7", "pydantic>=2.11"]
 #
 # [tool.ty.environment]
 # root = ["."]  # sibling modules (_common.py)
@@ -43,6 +43,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import itertools
+import json
 import os
 import re
 import shlex
@@ -54,7 +55,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Any, Literal, get_args
 
-import tomli_w
 from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 
@@ -112,8 +112,31 @@ def load_toml(raw: str) -> dict[str, Any]:
         raise BacklogError(f"invalid TOML in the frontmatter: {exc}") from exc
 
 
-def dump_toml(data: dict[str, Any]) -> str:
-    return tomli_w.dumps(data)
+def _toml_value(value: Any) -> str:
+    match value:
+        case bool():
+            return "true" if value else "false"
+        case int():
+            return str(value)
+        case datetime.date():
+            return value.isoformat()
+        case str():
+            return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
+        case list():
+            return "[" + ", ".join(_toml_value(v) for v in value) + "]"
+    raise BacklogError(f"cannot write {value!r} to the frontmatter")
+
+
+def dump_toml(data: dict[str, Any], width: int = 120) -> str:
+    """Frontmatter as TOML: a list on one line when it fits in `width`, one entry per line otherwise."""
+    lines = []
+    for key, value in data.items():
+        line = f"{key} = {_toml_value(value)}"
+        if isinstance(value, list) and len(line) > width:
+            entries = "".join(f"    {_toml_value(v)},\n" for v in value)
+            line = f"{key} = [\n{entries}]"
+        lines.append(line + "\n")
+    return "".join(lines)
 
 
 def describe(error: ValidationError) -> str:

@@ -473,3 +473,24 @@ def test_labels_github_and_prs_are_validated(repo: Path) -> None:
     assert run("check") == 0
     item(repo, "open", "002-b.md", 'labels = ["Not Valid"]\n')
     assert run("check") == 1
+
+
+def test_dump_toml_keeps_lists_on_one_line_when_they_fit() -> None:
+    import datetime
+    import tomllib
+
+    data = {
+        "title": 'Quote " and \\ and é',
+        "created": datetime.date(2026, 12, 1),
+        "labels": ["a", "b"],
+        "prs": [1, 2],
+        "empty": [],
+        "flag": True,
+    }
+    text = backlog.dump_toml(data)
+    assert 'labels = ["a", "b"]\n' in text and "prs = [1, 2]\n" in text and "empty = []\n" in text
+    assert tomllib.loads(text) == data
+    long = {"labels": [f"label-number-{i}" for i in range(12)]}
+    text = backlog.dump_toml(long)
+    assert text.startswith("labels = [\n    ") and text.endswith(",\n]\n")
+    assert tomllib.loads(text) == long
