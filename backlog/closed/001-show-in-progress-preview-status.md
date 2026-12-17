@@ -4,9 +4,7 @@ type = "idea"
 origin = "manual"
 created = 2026-11-04
 github = 10
-prs = [
-    34,
-]
+prs = [34]
 closed = "implemented"
 closed_at = 2026-11-04
 +++

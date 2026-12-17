@@ -3,9 +3,7 @@ title = "Quality analysis: links, Lighthouse, page weight, disk usage"
 type = "idea"
 origin = "manual"
 created = 2026-12-10
-labels = [
-    "roadmap",
-]
+labels = ["roadmap"]
 github = 62
 +++
 

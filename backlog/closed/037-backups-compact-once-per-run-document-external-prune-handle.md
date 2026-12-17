@@ -3,13 +3,9 @@ title = "Backups: compact once per run, document external prune, handle orphaned
 type = "idea"
 origin = "manual"
 created = 2026-12-10
-labels = [
-    "roadmap",
-]
+labels = ["roadmap"]
 github = 83
-prs = [
-    84,
-]
+prs = [84]
 closed = "implemented"
 closed_at = 2026-12-11
 +++

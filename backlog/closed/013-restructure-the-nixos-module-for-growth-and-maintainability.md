@@ -3,13 +3,9 @@ title = "Restructure the NixOS module for growth and maintainability"
 type = "task"
 origin = "manual"
 created = 2026-11-04
-labels = [
-    "enhancement",
-]
+labels = ["enhancement"]
 github = 31
-prs = [
-    33,
-]
+prs = [33]
 closed = "implemented"
 closed_at = 2026-11-04
 +++

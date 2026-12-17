@@ -3,9 +3,7 @@ title = "Rollback and promote actions"
 type = "idea"
 origin = "manual"
 created = 2026-11-04
-labels = [
-    "enhancement",
-]
+labels = ["enhancement"]
 github = 13
 +++
 

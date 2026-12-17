@@ -3,9 +3,7 @@ title = "Retire coarse whole-host backups of muelle sites"
 type = "idea"
 origin = "manual"
 created = 2026-12-10
-labels = [
-    "roadmap",
-]
+labels = ["roadmap"]
 github = 76
 +++
 

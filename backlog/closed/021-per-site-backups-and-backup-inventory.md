@@ -3,9 +3,7 @@ title = "Per-site backups and backup inventory"
 type = "idea"
 origin = "manual"
 created = 2026-12-10
-labels = [
-    "roadmap",
-]
+labels = ["roadmap"]
 github = 57
 closed = "implemented"
 closed_at = 2026-12-11

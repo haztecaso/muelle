@@ -3,14 +3,9 @@ title = "Pin third-party actions by commit SHA"
 type = "task"
 origin = "manual"
 created = 2026-11-04
-labels = [
-    "dependencies",
-    "github-actions",
-]
+labels = ["dependencies", "github-actions"]
 github = 18
-prs = [
-    26,
-]
+prs = [26]
 closed = "implemented"
 closed_at = 2026-11-04
 +++

@@ -3,13 +3,9 @@ title = "Contract for files derived from other state (caches, views, records)"
 type = "idea"
 origin = "manual"
 created = 2026-12-11
-labels = [
-    "roadmap",
-]
+labels = ["roadmap"]
 github = 88
-prs = [
-    90,
-]
+prs = [90]
 closed = "implemented"
 closed_at = 2026-12-11
 +++

@@ -4,9 +4,7 @@ type = "bug"
 origin = "bug-report"
 created = 2026-12-11
 github = 85
-prs = [
-    90,
-]
+prs = [90]
 closed = "implemented"
 closed_at = 2026-12-11
 +++

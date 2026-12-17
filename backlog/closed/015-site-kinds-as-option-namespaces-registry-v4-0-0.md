@@ -3,13 +3,9 @@ title = "Site kinds as option namespaces + registry (v4.0.0)"
 type = "idea"
 origin = "manual"
 created = 2026-12-10
-labels = [
-    "roadmap",
-]
+labels = ["roadmap"]
 github = 51
-prs = [
-    70,
-]
+prs = [70]
 closed = "implemented"
 closed_at = 2026-12-10
 +++

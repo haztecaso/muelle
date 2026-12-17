@@ -3,9 +3,7 @@ title = "Periodic borg check of the backup repositories"
 type = "idea"
 origin = "manual"
 created = 2026-12-11
-labels = [
-    "roadmap",
-]
+labels = ["roadmap"]
 github = 87
 +++
 

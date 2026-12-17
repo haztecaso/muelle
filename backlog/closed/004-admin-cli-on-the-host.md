@@ -3,13 +3,9 @@ title = "Admin CLI on the host"
 type = "idea"
 origin = "manual"
 created = 2026-11-04
-labels = [
-    "enhancement",
-]
+labels = ["enhancement"]
 github = 14
-prs = [
-    29,
-]
+prs = [29]
 closed = "implemented"
 closed_at = 2026-11-04
 +++

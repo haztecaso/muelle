@@ -3,13 +3,9 @@ title = "Documentation: short README and a generated docs site on GitHub Pages"
 type = "task"
 origin = "manual"
 created = 2026-11-04
-labels = [
-    "documentation",
-]
+labels = ["documentation"]
 github = 30
-prs = [
-    37,
-]
+prs = [37]
 closed = "implemented"
 closed_at = 2026-11-04
 +++

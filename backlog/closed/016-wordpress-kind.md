@@ -3,13 +3,9 @@ title = "WordPress kind"
 type = "idea"
 origin = "manual"
 created = 2026-12-10
-labels = [
-    "roadmap",
-]
+labels = ["roadmap"]
 github = 52
-prs = [
-    72,
-]
+prs = [72]
 closed = "implemented"
 closed_at = 2026-12-10
 +++

@@ -3,13 +3,9 @@ title = "Generic failure messages on the public /status endpoint"
 type = "idea"
 origin = "manual"
 created = 2026-11-04
-labels = [
-    "enhancement",
-]
+labels = ["enhancement"]
 github = 21
-prs = [
-    24,
-]
+prs = [24]
 closed = "implemented"
 closed_at = 2026-11-04
 +++

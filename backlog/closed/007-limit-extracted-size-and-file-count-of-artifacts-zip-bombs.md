@@ -3,13 +3,9 @@ title = "Limit extracted size and file count of artifacts (zip bombs)"
 type = "idea"
 origin = "manual"
 created = 2026-11-04
-labels = [
-    "enhancement",
-]
+labels = ["enhancement"]
 github = 17
-prs = [
-    22,
-]
+prs = [22]
 closed = "implemented"
 closed_at = 2026-11-04
 +++

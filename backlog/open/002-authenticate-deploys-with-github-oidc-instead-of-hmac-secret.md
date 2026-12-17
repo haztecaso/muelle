@@ -3,9 +3,7 @@ title = "Authenticate deploys with GitHub OIDC instead of HMAC secrets"
 type = "idea"
 origin = "manual"
 created = 2026-11-04
-labels = [
-    "enhancement",
-]
+labels = ["enhancement"]
 github = 12
 +++
 

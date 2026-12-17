@@ -3,9 +3,7 @@ title = "Definitive restore from a backup"
 type = "idea"
 origin = "manual"
 created = 2026-12-10
-labels = [
-    "roadmap",
-]
+labels = ["roadmap"]
 github = 60
 +++
 

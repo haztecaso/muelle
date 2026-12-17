@@ -3,13 +3,9 @@ title = "Client: refuse non-https endpoints"
 type = "idea"
 origin = "manual"
 created = 2026-11-04
-labels = [
-    "enhancement",
-]
+labels = ["enhancement"]
 github = 19
-prs = [
-    23,
-]
+prs = [23]
 closed = "implemented"
 closed_at = 2026-11-04
 +++

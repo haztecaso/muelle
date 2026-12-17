@@ -3,13 +3,9 @@ title = "Expire preview environments after a TTL"
 type = "idea"
 origin = "manual"
 created = 2026-11-04
-labels = [
-    "enhancement",
-]
+labels = ["enhancement"]
 github = 16
-prs = [
-    25,
-]
+prs = [25]
 closed = "implemented"
 closed_at = 2026-11-04
 +++

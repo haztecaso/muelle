@@ -3,9 +3,7 @@ title = "Codebase health: design, organisation, tests and shared language ahead 
 type = "task"
 origin = "manual"
 created = 2026-12-12
-labels = [
-    "enhancement",
-]
+labels = ["enhancement"]
 github = 99
 +++
 

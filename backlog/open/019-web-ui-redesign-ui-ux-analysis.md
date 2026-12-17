@@ -3,9 +3,7 @@ title = "Web UI redesign: UI/UX analysis"
 type = "idea"
 origin = "manual"
 created = 2026-12-10
-labels = [
-    "roadmap",
-]
+labels = ["roadmap"]
 github = 55
 +++
 

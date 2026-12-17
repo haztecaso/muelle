@@ -3,9 +3,7 @@ title = "Stack components: decouple php/mysql/node/postgres"
 type = "idea"
 origin = "manual"
 created = 2026-12-10
-labels = [
-    "roadmap",
-]
+labels = ["roadmap"]
 github = 66
 +++
 

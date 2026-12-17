@@ -3,9 +3,7 @@ title = "Roadmap: web platform manager (kinds, WordPress, backups, previews, upd
 type = "epic"
 origin = "manual"
 created = 2026-12-10
-labels = [
-    "roadmap",
-]
+labels = ["roadmap"]
 github = 68
 +++
 

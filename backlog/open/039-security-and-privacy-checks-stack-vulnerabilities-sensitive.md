@@ -3,9 +3,7 @@ title = "Security and privacy checks: stack vulnerabilities, sensitive-data leak
 type = "idea"
 origin = "manual"
 created = 2026-12-11
-labels = [
-    "roadmap",
-]
+labels = ["roadmap"]
 github = 86
 +++
 

@@ -3,14 +3,9 @@ title = "nginx: security headers and preview isolation"
 type = "idea"
 origin = "manual"
 created = 2026-11-04
-labels = [
-    "documentation",
-    "enhancement",
-]
+labels = ["documentation", "enhancement"]
 github = 20
-prs = [
-    27,
-]
+prs = [27]
 closed = "implemented"
 closed_at = 2026-11-04
 +++

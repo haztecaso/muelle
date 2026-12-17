@@ -3,13 +3,9 @@ title = "Host-side prod policy: restrict which branches can deploy to prod/next"
 type = "idea"
 origin = "manual"
 created = 2026-11-04
-labels = [
-    "enhancement",
-]
+labels = ["enhancement"]
 github = 15
-prs = [
-    28,
-]
+prs = [28]
 closed = "implemented"
 closed_at = 2026-11-04
 +++

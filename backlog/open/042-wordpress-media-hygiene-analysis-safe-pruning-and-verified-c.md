@@ -3,9 +3,7 @@ title = "WordPress media hygiene: analysis, safe pruning and verified cleanup"
 type = "idea"
 origin = "manual"
 created = 2026-12-11
-labels = [
-    "enhancement",
-]
+labels = ["enhancement"]
 github = 92
 +++
 
