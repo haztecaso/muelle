@@ -62,7 +62,7 @@ The system SHALL let the operator give the public preview hosts of a site their 
 - **THEN** the error page is served, and the gated host is unaffected
 
 ### Requirement: Previews are not indexed
-The system SHALL send `X-Robots-Tag: noindex, nofollow` on the responses of the next and preview hosts, gated or public.
+The system SHALL send `X-Robots-Tag: noindex, nofollow` on the responses that serve a next or preview slot, gated or public (the redirect from the apex to the gated host carries no such header).
 
 #### Scenario: Headers of a public preview
 - **GIVEN** a public preview

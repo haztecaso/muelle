@@ -3,7 +3,7 @@ name = "baseline-specs"
 description = "Describe what muelle does today as 13 capability specs and the first project glossary, with a few small code fixes where code and specs diverge."
 created_at = "2026-12-17T02:10:54Z"
 backlog = [54, 61, 62, 63, 64, 65, 66, 67, 68]
-last_implementation_at = "2026-12-17T13:44:15Z"
+last_implementation_at = "2026-12-22T23:54:55Z"
 
 [created_by]
 tool = "Claude Code"
@@ -67,9 +67,9 @@ Related backlog items: 051 (lifecycle), 052 (privileges and sandbox), 053 (execu
 
 - `openspec validate baseline-specs --strict`: the specs keep the format.
 
-- [ ] Read each requirement against the code and the preview and executor subtests of `tests/vm.nix` and `tests/vm-executor.nix`.
-- [ ] Check that no requirement claims what backlog item 052 lists as unverified (sandbox, writable uploads, data plane transport).
-- [ ] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
+- [x] Read each requirement against the code and the preview and executor subtests of `tests/vm.nix` and `tests/vm-executor.nix`.
+- [x] Check that no requirement claims what backlog item 052 lists as unverified (sandbox, writable uploads, data plane transport).
+- [x] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
 
 ### Phase 3: review of sites
 
@@ -169,4 +169,4 @@ Resolves the items 054, 062, 063 and 064 entirely and the Nix half of 061.
 
 ## Next step
 
-Run `/openspec-apply-change` to review the next phase, phase 2 (previews).
+Run `/openspec-apply-change` to review the next phase, phase 3 (sites).

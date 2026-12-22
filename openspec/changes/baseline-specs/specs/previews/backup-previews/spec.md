@@ -18,7 +18,7 @@ The system SHALL start a backup preview of a WordPress site that has backups fro
 #### Scenario: Latest archive
 - **GIVEN** site `blog` with archives in a destination
 - **WHEN** the operator runs `muelle preview start blog`
-- **THEN** a backup preview of the latest known archive starts and the output has its label, its URL `https://<label>.<host domain>/`, the status `ready` and the time it expires
+- **THEN** a backup preview of the latest known archive starts and the output has its label, its URL `https://<label>.<host domain>/`, the state `ready` and the time it expires
 
 #### Scenario: No archive known
 - **GIVEN** the backup inventory knows no archive of the site in that destination and none is named
@@ -135,7 +135,7 @@ The system SHALL stop a backup preview on request and SHALL end, within about a 
 - **THEN** it is removed
 
 ### Requirement: Backup previews are listed
-The system SHALL list the backup previews of the executor that have a record as JSON with, for each, its label, site, archive name, destination, public and origin hosts, status, creation and expiry times, the seconds remaining and whether it expired, computed at the moment of reading.
+The system SHALL list the backup previews of the executor that have a record as JSON with, for each, its label, site, archive name, destination, public and origin hosts, state, creation and expiry times, the seconds remaining and whether it expired, computed at the moment of reading.
 
 #### Scenario: List
 - **GIVEN** one backup preview with 40 minutes left
