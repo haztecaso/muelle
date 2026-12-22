@@ -21,7 +21,7 @@ sequenceDiagram
     CI->>W: POST /hooks/#lt;site#gt; (HMAC-signed)
     W->>W: check HMAC
     W->>R: payload
-    R->>R: validate against the Nix site table, spool
+    R->>R: validate against the Nix site table, save as pending
     R-->>K: detach worker
     R-->>CI: {id, url} (through webhook)
     K->>K: download artifact (GITHUB_TOKEN), check sha256

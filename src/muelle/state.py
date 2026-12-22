@@ -1,4 +1,4 @@
-"""Files under stateDir: status, jobs, spool, logs and locks."""
+"""Files under stateDir: status, jobs, pending payloads, logs and locks."""
 
 import fcntl
 import json
@@ -42,8 +42,8 @@ class StateDir:
     def status_path(self, id: str) -> Path:
         return self.root / "status" / f"{id}.json"
 
-    def spool_path(self, id: str) -> Path:
-        return self.root / "spool" / f"{id}.json"
+    def pending_path(self, id: str) -> Path:
+        return self.root / "pending" / f"{id}.json"
 
     def log_path(self, id: str) -> Path:
         return self.root / "log" / f"{id}.log"

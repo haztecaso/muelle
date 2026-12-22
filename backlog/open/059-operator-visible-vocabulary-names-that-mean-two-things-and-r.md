@@ -19,7 +19,6 @@ Found while checking the code against the glossary. Each rename of an option, CL
 - **"listing" versus "index"**: `muelle index`, `muelle-index.*`, `indexVhost`, the `index/` directory; rename to `listing` (keep `index.json` and the directory), alias the CLI word.
 - **"hook", "webhook", "receiver"**: docs say "webhook" for the receiver; `hookRateLimit` stays.
 - **destination / repository / store / archive / dump**: descriptions say "repositories", code says `stores`, `make_stores`, cache `repositories`, unit `muelle-backups-inventory` (plural) versus `muelle-backup`; `archive.py` is artifact extraction while "archive" in backups is a borg archive (rename `archive.py` to `artifact.py`). `Destination.prune` has the values `host` and `external`, which the code calls `PRUNE_MODES`: call it the prune mode.
-- **"spool"**: the payload queue (`<stateDir>/spool`) and `backups.spoolDir` where the helper leaves the dump. Rename the second to `dumpDir`.
 - **"run"**: workflow run, backup run, and `previews.runDir` (runtime directory): rename `runDir` to `runtimeDir`.
 - **"state" as a word**: `stateDir`, job state, preview `Record.state`, the maintenance request key `state`: use `phase` for a preview and `mode` for maintenance (internal wire key).
 - **"action" has four vocabularies**: payload actions, agent actions (`preview.start`), root helper actions (`up`/`down`), site helper actions. Rename the helper's to `start/stop/extend/list/sweep`.

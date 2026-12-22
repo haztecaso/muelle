@@ -152,18 +152,18 @@ Resolves the items 054, 062, 063 and 064 entirely and the Nix half of 061.
 # assertions: an appName that clashes with a reserved account is refused (messages name the sites)
 # assertions: an executor with both a socket and an address, or an address without certificates, is refused on every host
 # assertions: a static site with a domain and `acmeHost = null`, and a static domain equal to the host domain, are refused
-# tmpfiles: the spool rule has an age
+# tmpfiles: the pending rule has an age
 ```
 
 **Tests**
 
-- `tests/eval.nix`: a hyphenated domain gives an underscored `appName` and a valid database name; a reserved `appName` is refused; an executor with a socket and an address is refused without the local agent; an `address` executor without certificates is refused; the two static configurations are refused; the spool rule carries an age.
+- `tests/eval.nix`: a hyphenated domain gives an underscored `appName` and a valid database name; a reserved `appName` is refused; an executor with a socket and an address is refused without the local agent; an `address` executor without certificates is refused; the two static configurations are refused; the pending rule carries an age.
 
 - [ ] Remove the dead `trigger-rule-mismatch-http-response-code` setting from `nix/modules/core/units.nix` and say in `deploy-protocol` that the status code of a rejection is not specified (item 061).
 - [ ] Restrict and default `appName` in `nix/modules/wordpress/options.nix`, add the reserved-account assertion in `nix/modules/wordpress/default.nix` and update `wordpress-hosting` (item 054).
 - [ ] Move the executor assertions out of `mkIf agent.enable` in `nix/modules/core/executors.nix`, copying the eval tests of `tests/eval.nix`, and drop the qualification from `backup-previews` (item 062).
 - [ ] Add the two static assertions in `nix/modules/static/default.nix` and `nix/modules/core/registry.nix` and update `static-sites` and `site-registry` (item 063).
-- [ ] Add an age to the spool rule in `nix/modules/core/default.nix` (item 064).
+- [ ] Add an age to the `pending/` rule in `nix/modules/core/default.nix` (item 064).
 - [ ] Comment on items 045 to 060 whose findings these fixes touched, if any remain.
 - [ ] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
 

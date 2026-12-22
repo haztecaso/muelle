@@ -29,13 +29,13 @@ class WordPressBackup:
 
     maintenance_mode: str
     excludes: tuple[str, ...]
-    spool: Path
+    dump_dir: Path
 
     @classmethod
     def from_json(cls, data: dict[str, Any], what: str) -> WordPressBackup:
         if data.get("maintenance_mode") not in MAINTENANCE_MODES:
             raise ConfigError(f"{what}: maintenance_mode must be one of {MAINTENANCE_MODES}")
-        return build(cls, data, what, excludes=tuple(data.get("excludes", ())), spool=Path(data["spool"]))
+        return build(cls, data, what, excludes=tuple(data.get("excludes", ())), dump_dir=Path(data["dump_dir"]))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -140,20 +140,20 @@ def maintenance(site: WordPressSite, params: dict[str, Any]) -> dict[str, Any]:
     return {"state": state}
 
 
-def _spool(site: WordPressSite) -> Path:
+def _dump_dir(site: WordPressSite) -> Path:
     if site.backup is None:
         raise ActionError("backups are not enabled for this site")
-    return site.backup.spool
+    return site.backup.dump_dir
 
 
 def dump_action(site: WordPressSite, params: dict[str, Any]) -> dict[str, Any]:
-    """Dumps the site's database into its spool, for the backup unit to archive.
+    """Dumps the site's database into its dump directory, for the backup unit to archive.
 
     Through `wp db export`, which connects with the credentials of `wp-config.php`
     (a password, or the unix socket): sites that came from elsewhere keep theirs."""
     if params:
         raise ActionError("dump takes no params")
-    dest = _spool(site) / "db.sql"
+    dest = _dump_dir(site) / "db.sql"
     tmp = dest.with_name(dest.name + ".tmp")
     try:
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -167,10 +167,10 @@ def dump_action(site: WordPressSite, params: dict[str, Any]) -> dict[str, Any]:
 
 
 def cleanup(site: WordPressSite, params: dict[str, Any]) -> dict[str, Any]:
-    """Removes the dump from the spool once it is archived."""
+    """Removes the dump from the dump directory once it is archived."""
     if params:
         raise ActionError("cleanup takes no params")
-    (_spool(site) / "db.sql").unlink(missing_ok=True)
+    (_dump_dir(site) / "db.sql").unlink(missing_ok=True)
     return {}
 
 

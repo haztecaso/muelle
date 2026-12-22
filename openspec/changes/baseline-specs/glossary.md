@@ -208,9 +208,13 @@ Avoid: shell, console.
 The privileged service that mounts and unmounts a backup preview on an executor host and runs only a fixed list of actions. It is not the site helper.
 Avoid: root helper.
 
-### Spool
-Two places carry this name: the directory where the receiver queues validated payloads for the worker, and the directory where a backup stages the database dump of a site before archiving.
-Avoid: queue, temp directory.
+### Pending payload
+A validated payload that the receiver saved for the worker, as the file `<stateDir>/pending/<id>.json` (mode 0600, it holds the artifact token). Creating the file is what makes an identifier accepted once; the worker deletes it when it starts.
+Avoid: spool, queue.
+
+### Dump directory
+The directory of a site, outside the state directory, where its site helper leaves the database dump (`db.sql`) until the backup run archives it and asks for its removal.
+Avoid: spool, temp directory.
 
 ### Action
 A name from a fixed list that a component agrees to run for a request, never a command line. The payload, the agent, the preview daemon and the site helper each have their own list.
@@ -233,7 +237,7 @@ What a site has deployed (static) or installed (WordPress), read through its cap
 Avoid: report.
 
 ### Hardening
-Per-site options of a WordPress site that reduce what a visitor or a plugin can do, such as hiding users, disabling file edits and mods, and isolating sites from each other.
+The measures that reduce what a visitor, a plugin, deployed content or one site can do to the host and to the other sites, such as a user and a sandbox per site, restricted paths, request limits, hiding users and disabling file edits. Some are always on and some are options of the site under `hardening`; today only WordPress sites have such options.
 Avoid: lockdown, security mode.
 
 ### Record, view and cache

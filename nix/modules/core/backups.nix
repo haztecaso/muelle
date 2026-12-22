@@ -148,12 +148,12 @@ in
         you change the schedule.
       '';
     };
-    spoolDir = mkOption {
+    dumpDir = mkOption {
       type = types.str;
       internal = true;
       readOnly = true;
-      default = "/var/lib/muelle-backup-spool";
-      description = "Where each site's helper leaves its database dump, `<spoolDir>/<site>/db.sql`.";
+      default = "/var/lib/muelle-backup-dumps";
+      description = "Where each site's helper leaves its database dump, `<dumpDir>/<site>/db.sql`.";
     };
   };
 
@@ -173,12 +173,12 @@ in
       "d ${cfg.stateDir}/backups/locks 0770 muelle muelle-backup -"
       "d ${cfg.stateDir}/backups/inventory 0775 muelle muelle-backup -"
       "d ${cfg.stateDir}/backups/repositories 0775 muelle muelle-backup -"
-      "d ${bcfg.spoolDir} 0755 root root -"
+      "d ${bcfg.dumpDir} 0755 root root -"
       # borg's cache, shared with the preview mounts
       "d /var/lib/muelle-backup 0750 muelle-backup muelle-backup -"
     ]
     ++ lib.mapAttrsToList (
-      name: e: "d ${bcfg.spoolDir}/${name} 0700 ${e.helper.user} ${e.helper.user} -"
+      name: e: "d ${bcfg.dumpDir}/${name} 0700 ${e.helper.user} ${e.helper.user} -"
     ) backed;
 
     systemd.services.muelle-backup = mkIf (backed != { }) (

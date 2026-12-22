@@ -82,7 +82,7 @@ def test_start_sends_what_the_site_says_and_nothing_else(config: Config, local: 
     assert req["action"] == "up"
     assert req["params"] == {
         "site": "shop", "archive": "wordpress_shop_20261211T043730Z", "destination": "cloud",
-        "root": "/srv/w/shop.test", "spool": str(tmp_path / "spool"),
+        "root": "/srv/w/shop.test", "dump_dir": str(tmp_path / "dumps"),
         "public_host": "shop-0130f6.m.test", "origin_host": "shop.test", "ttl": 7200,
     }  # fmt: skip
     assert json.loads(out.getvalue())["url"] == "https://h.m.test/"

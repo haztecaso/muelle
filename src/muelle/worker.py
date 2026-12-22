@@ -1,7 +1,7 @@
 """Deploy worker.
 
 Forked by muelle-receive (receive.detach_worker). Reads the already-validated payload from the
-spool dir, deploys or tears down, and keeps the status file updated.
+pending directory, deploys or tears down, and keeps the status file updated.
 """
 
 import json
@@ -196,17 +196,17 @@ def run(config: Config, id: str, fetch: Downloader = download) -> int:
     """Entry point of the detached worker process: a kill is recorded as a failure."""
     signal.signal(signal.SIGTERM, _raise_terminated)
     signal.signal(signal.SIGINT, _raise_terminated)
-    return process_spooled(config, id, fetch)
+    return process_pending(config, id, fetch)
 
 
-def process_spooled(config: Config, id: str, fetch: Downloader = download) -> int:
-    """Processes spooled job ID, recording any failure in its status file."""
+def process_pending(config: Config, id: str, fetch: Downloader = download) -> int:
+    """Processes pending job ID, recording any failure in its status file."""
     state = config.state
     url = ""
     try:
-        spool = state.spool_path(id)
-        payload = json.loads(spool.read_text())
-        spool.unlink()
+        pending = state.pending_path(id)
+        payload = json.loads(pending.read_text())
+        pending.unlink()
         job = Job.from_payload(id, payload)
         if job.action == "deploy":
             url = config.slot_url(job.site, job.env, job.branch, job.sha)

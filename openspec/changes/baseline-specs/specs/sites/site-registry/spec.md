@@ -185,7 +185,7 @@ The system SHALL run each helper request with a read-only file system except for
 #### Scenario: Site backed up
 - **GIVEN** a WordPress site with the backup capability
 - **WHEN** its helper runs
-- **THEN** it may write under the site's root and under the site's backup spool, and to no other persistent path
+- **THEN** it may write under the site's root and under the site's dump directory, and to no other persistent path
 
 ### Requirement: Site helper limits are configurable
 The system SHALL limit each helper request to `siteHelper.memoryMax` memory (default 512M), `siteHelper.cpuQuota` CPU (default 50%) and `siteHelper.timeoutSec` seconds (default 120), and SHALL serve at most `siteHelper.maxConnections` (default 4) requests at once per site, refusing further connections until one ends.

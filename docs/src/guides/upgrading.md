@@ -28,6 +28,13 @@ The action and the payload are unchanged. On the first switch:
   to `false` for a site that uses them. `hardening.disableFileMods` (off) also
   forbids installing and updating from wp-admin.
 
+Two directories were renamed, with no action needed: `<stateDir>/spool` is now
+`<stateDir>/pending` (payloads waiting for the worker) and
+`/var/lib/muelle-backup-spool` is now `/var/lib/muelle-backup-dumps` (a site's
+database dump during a backup). The old, empty directories stay; remove them
+when convenient. A job accepted just before the switch and not yet started
+fails with a missing payload: resend it.
+
 The pools restart on the switch. Check each site afterwards
 (`journalctl -u phpfpm-<appName>` shows `open_basedir restriction in effect`).
 

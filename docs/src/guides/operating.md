@@ -63,8 +63,8 @@ Under `stateDir` (`/var/lib/muelle`):
 | `jobs/<id>.json` | no | site, action, env, branch of a job |
 | `log/<id>.log` | no | a job's log |
 | `backups/` | no | backup runs and inventory ([Backups](backups.md)) |
-| `/var/lib/muelle-backup-spool/<site>/` (outside stateDir) | no | a site's database dump while it is backed up |
-| `spool/` | no | payloads waiting for the worker (mode 0700, holds tokens) |
+| `/var/lib/muelle-backup-dumps/<site>/` (outside stateDir) | no | a site's database dump while it is backed up |
+| `pending/` | no | payloads waiting for the worker (mode 0700, holds tokens) |
 | `locks/` | no | per-site and listing locks shared by worker and CLI |
 | `inventory/<site>.json` | no | cached inventory of a WordPress site (mode 0750 dir) |
 

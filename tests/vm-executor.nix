@@ -169,17 +169,17 @@ in
         main.fail("systemctl cat muelle-agent.service")
 
     # what a backup holds, made by hand on the host that has the repository: the site's files
-    # and the dump the backup left in the spool
+    # and the dump the backup left in the dump directory
     borg = "runuser -u muelle-backup -- env BORG_BASE_DIR=/tmp/borg-test-base borg"
     repo = "${repo}"
     root = "/var/www/wordpress/wp.test"
-    spool = "/var/lib/muelle-backup-spool/blog"
+    dump_dir = "/var/lib/muelle-backup-dumps/blog"
     archive = "wordpress_blog_20261211T013000Z"
     label = "blog-8874b8"
     host = f"{label}.muelle.test"
 
     with subtest("an archive on the executor"):
-        agent.succeed(f"mkdir -p {root}/wp-content {spool}")
+        agent.succeed(f"mkdir -p {root}/wp-content {dump_dir}")
         agent.succeed(f"""cat > {root}/wp-config.php <<'EOF'
     <?php
     define('DB_NAME', 'wpwp');
@@ -198,13 +198,13 @@ in
     <a href="https://wp.test/page">page</a> <?= WP_HOME ?>
     </body></html>
     EOF""")
-        agent.succeed(f"""cat > {spool}/db.sql <<'EOF'
+        agent.succeed(f"""cat > {dump_dir}/db.sql <<'EOF'
     CREATE TABLE wp_opts (k VARCHAR(20), v VARCHAR(100));
     INSERT INTO wp_opts VALUES ('t', 'Restored on another host');
     EOF""")
-        agent.succeed(f"chmod -R a+rX {root} {spool}")
+        agent.succeed(f"chmod -R a+rX {root} {dump_dir}")
         agent.succeed(f"{borg} init --encryption=none {repo}")
-        agent.succeed(f"{borg} create {repo}::{archive} {root} {spool}")
+        agent.succeed(f"{borg} create {repo}::{archive} {root} {dump_dir}")
 
     with subtest("only the pinned main host reaches the agent"):
         mtls = "--cacert /etc/muelle-keys/agent.crt --cert /etc/muelle-keys/main.crt --key /etc/muelle-keys/main.key"

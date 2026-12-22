@@ -3,7 +3,7 @@
 `muelle-backup run [site]` (muelle-backup.service, daily; `muelle-backup@<site>.service` for one site)
 walks the sites in series. A failure of one site or destination is recorded and
 the run goes on. Per site: the helper (as the site's user) switches maintenance
-mode and dumps the database into the site's spool; `BackupStore.create` archives
+mode and dumps the database into the site's dump directory; `BackupStore.create` archives
 the site's root and the dump; host-side destinations are pruned (the site's
 archives only); the result is written to `<stateDir>/backups/<site>.run.json`.
 At the end of a run a pruned destination is compacted if `compactEveryDays`
@@ -125,7 +125,7 @@ def run_site(
         raise BackupError(f"site {name} has no backup")
     mode = site.backup.maintenance_mode
     archive = archive_name(site, now())
-    paths = [site.root, site.backup.spool / "db.sql"]
+    paths = [site.root, site.backup.dump_dir / "db.sql"]
     excludes = exclude_patterns(site.root, site.backup.excludes)
     result: dict[str, Any] = {"site": name, "kind": site.kind, "started": utc_now(), "destinations": {}, "error": None}
     switched_on = False

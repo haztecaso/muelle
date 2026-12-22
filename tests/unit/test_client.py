@@ -262,7 +262,7 @@ def host(config: Config) -> Iterator[tuple[str, dict[str, bytes]]]:
         dest.write_bytes(artifacts[url])
 
     def spawn(cfg: Config, id: str) -> None:
-        threading.Thread(target=worker.process_spooled, args=(cfg, id, fetch), daemon=True).start()
+        threading.Thread(target=worker.process_pending, args=(cfg, id, fetch), daemon=True).start()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:

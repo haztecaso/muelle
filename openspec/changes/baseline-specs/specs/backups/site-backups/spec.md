@@ -137,11 +137,11 @@ The system SHALL switch maintenance mode off again when the dump or the archivin
 - **THEN** the error says maintenance mode may still be on
 
 ### Requirement: The database dump is taken as the site's own user and removal is requested after use
-The system SHALL have the site helper dump the database as the site's user into a spool of that site, and SHALL ask the helper to remove the dump from the spool when the run of that site ends, whatever its result.
+The system SHALL have the site helper dump the database as the site's user into the dump directory of that site, and SHALL ask the helper to remove the dump from it when the run of that site ends, whatever its result.
 
 #### Scenario: Dump leaves no copy behind
 - **GIVEN** a completed backup
-- **WHEN** the operator looks in the site's spool
+- **WHEN** the operator looks in the site's dump directory
 - **THEN** `db.sql` is gone
 
 ### Requirement: Excludes leave out contents, not directories

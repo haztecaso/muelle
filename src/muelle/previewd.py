@@ -248,7 +248,7 @@ class Previewd:
 def _params_json(params: Params) -> dict[str, Any]:
     return {
         "site": params.site, "archive": params.archive, "destination": params.destination,
-        "root": str(params.root), "spool": str(params.spool), "public_host": params.public_host,
+        "root": str(params.root), "dump_dir": str(params.dump_dir), "public_host": params.public_host,
         "origin_host": params.origin_host,
     }  # fmt: skip
 

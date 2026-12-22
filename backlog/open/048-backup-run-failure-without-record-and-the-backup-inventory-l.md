@@ -14,6 +14,6 @@ Found while checking the specs against the code. Capabilities: `backups/site-bac
 - **Repository sizes lag one run behind**: `refresh_repositories` runs before `_compact` (`backup.py:208`, `211`), so the sizes shown never include the effect of the compaction until the next daily refresh. Refresh after compacting.
 - **Orphans are refreshed only with the repositories**: if `repo_info` raises, the orphan list is not refreshed either (`backup_inventory.py:481-488`) and can lag by a day.
 - **A corrupt `_compact.json` stamp** raises `ValueError` at `backup.py:242`, counts as a failure on every run and is never rewritten. Treat an unparsable stamp as "never compacted".
-- **A leftover dump is invisible**: `suppress(HelperError)` on `cleanup` (`backup.py:153`) hides a `db.sql` that stays in the spool after a failed removal. Record it in the run (`cleanup_error`) and fail the run or at least log it.
+- **A leftover dump is invisible**: `suppress(HelperError)` on `cleanup` (`backup.py:153`) hides a `db.sql` that stays in the dump directory after a failed removal. Record it in the run (`cleanup_error`) and fail the run or at least log it.
 
 Spec impact: the spec says only what holds today (a destination that cannot be read is shown with an `error`; a failed repository refresh keeps the previous sizes). Related: [[040]], [[043]].

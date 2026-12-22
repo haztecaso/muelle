@@ -25,7 +25,7 @@ def cfg(tmp_path: Path) -> PreviewConfig:
 def raw(**over: Any) -> dict[str, Any]:
     return {
         "site": "blog", "archive": ARCHIVE, "destination": "nas", "root": "/var/www/blog",
-        "spool": "/var/lib/muelle-backup-spool/blog", "public_host": "blog-deba29.muelle.test",
+        "dump_dir": "/var/lib/muelle-backup-dumps/blog", "public_host": "blog-deba29.muelle.test",
         "origin_host": "blog.test", "ttl": 3600,
     } | over  # fmt: skip
 
@@ -64,7 +64,7 @@ def test_params_validate(cfg: PreviewConfig) -> None:
         {"root": "relative/path"},
         {"root": "/var/www/../../etc"},
         {"root": "/"},
-        {"spool": "/a/../b"},
+        {"dump_dir": "/a/../b"},
         {"ttl": 10},
         {"ttl": 10**7},
         {"ttl": True},

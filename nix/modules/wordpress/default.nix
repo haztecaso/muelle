@@ -47,7 +47,7 @@ in
         ];
         writePaths = lib.optionals (backupOn s) [
           s.root
-          "${cfg.backups.spoolDir}/${name}"
+          "${cfg.backups.dumpDir}/${name}"
         ];
         # wp-cli caches downloads under HOME, which is root: keep it in the private /tmp
         environment.WP_CLI_CACHE_DIR = "/tmp/wp-cli-cache";
@@ -62,7 +62,7 @@ in
               excludes = lib.unique (
                 cfg.wordpress.backup.defaultExcludes ++ cfg.wordpress.backup.excludes ++ s.backup.excludes
               );
-              spool = "${cfg.backups.spoolDir}/${name}";
+              dump_dir = "${cfg.backups.dumpDir}/${name}";
             }
           else
             null;

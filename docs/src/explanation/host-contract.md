@@ -89,8 +89,8 @@ no backups and assumes nothing of this section):
   which wp-cli detects MariaDB and runs `mariadb-dump` instead of the
   deprecated `mysqldump` alias.
 - The helper of a backed-up WordPress site may write to the site's `root`
-  (wp-cli's maintenance mode writes `.maintenance` there) and to its spool,
-  `/var/lib/muelle-backup-spool/<site>`, where the database dump waits for the
+  (wp-cli's maintenance mode writes `.maintenance` there) and to its dump directory,
+  `/var/lib/muelle-backup-dumps/<site>`, where the database dump waits for the
   backup. Other helpers stay read-only.
 - To keep a compromised web host from deleting its own backups, give the
   host an append-only key (`borg serve --append-only --restrict-to-path` in

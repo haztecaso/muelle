@@ -110,14 +110,18 @@ BACKUP_SITE: dict[str, Any] = {
     "root": "/srv/w/a.test",
     "app_name": "wpa",
     "capabilities": ["backup"],
-    "backup": {"maintenance_mode": "dump", "excludes": ["wp-content/cache"], "spool": "/var/lib/muelle-backup-spool/a"},
+    "backup": {
+        "maintenance_mode": "dump",
+        "excludes": ["wp-content/cache"],
+        "dump_dir": "/var/lib/muelle-backup-dumps/a",
+    },
 }
 
 
 def test_site_with_backup() -> None:
     site = wordpress.WordPressSite.from_json("a", BACKUP_SITE)
     assert site.backup == wordpress.WordPressBackup(
-        maintenance_mode="dump", excludes=("wp-content/cache",), spool=Path("/var/lib/muelle-backup-spool/a")
+        maintenance_mode="dump", excludes=("wp-content/cache",), dump_dir=Path("/var/lib/muelle-backup-dumps/a")
     )
 
 
@@ -140,7 +144,7 @@ def backup_site(tmp_path: Path) -> wordpress.WordPressSite:
             "kind": "wordpress",
             "root": str(tmp_path / "root"),
             "app_name": "wpa",
-            "backup": {"maintenance_mode": "dump", "excludes": [], "spool": str(tmp_path / "spool")},
+            "backup": {"maintenance_mode": "dump", "excludes": [], "dump_dir": str(tmp_path / "dumps")},
         },
     )
 
@@ -159,7 +163,7 @@ def test_maintenance_actions(wp: Path, tmp_path: Path) -> None:
 def test_dump_and_cleanup(wp: Path, tmp_path: Path) -> None:
     site = backup_site(tmp_path)
     out = wordpress.dump_action(site, {})
-    dest = tmp_path / "spool" / "db.sql"
+    dest = tmp_path / "dumps" / "db.sql"
     assert out == {"path": str(dest), "bytes": dest.stat().st_size} and dest.read_text() == "-- dump\n"
     # wp-cli connects with the credentials of wp-config.php: the call has no database name or password
     assert "db export" in wp.read_text() and "--single-transaction" in wp.read_text()
@@ -176,8 +180,8 @@ def test_a_failed_dump_leaves_nothing_and_keeps_the_previous_one(
     monkeypatch.setenv("WP_FAIL_EXPORT", "1")
     with pytest.raises(ActionError, match="database dump failed: Error: boom"):
         wordpress.dump_action(site, {})
-    spool = tmp_path / "spool"
-    assert (spool / "db.sql").read_text() == "-- dump\n" and not (spool / "db.sql.tmp").exists()
+    dump_dir = tmp_path / "dumps"
+    assert (dump_dir / "db.sql").read_text() == "-- dump\n" and not (dump_dir / "db.sql.tmp").exists()
 
 
 def test_backup_actions_refuse_a_site_without_backup() -> None:

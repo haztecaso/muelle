@@ -902,7 +902,7 @@ let
           capabilities = c.services.muelle.registry.shop.capabilities;
           blog = c.services.muelle.settings.sites.blog.backup;
           mode = shop.backup.maintenance_mode;
-          spool = shop.backup.spool;
+          dump_dir = shop.backup.dump_dir;
           excludes = shop.backup.excludes;
           writePaths = c.services.muelle.registry.shop.helper.writePaths;
           shopWhich = lib.any (
@@ -923,14 +923,14 @@ let
           ];
           blog = null;
           mode = "dump";
-          spool = "/var/lib/muelle-backup-spool/shop";
+          dump_dir = "/var/lib/muelle-backup-dumps/shop";
           excludes = (eval wordpress).services.muelle.wordpress.backup.defaultExcludes ++ [
             "wp-content/extra"
             "wp-content/mine"
           ];
           writePaths = [
             "/var/www/wordpress/shop.test"
-            "/var/lib/muelle-backup-spool/shop"
+            "/var/lib/muelle-backup-dumps/shop"
           ];
           shopWhich = true;
           blogWhich = false;

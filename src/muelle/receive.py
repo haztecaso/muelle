@@ -2,8 +2,8 @@
 
 Run by webhook after the HMAC rule has passed, with the request body in
 $MUELLE_PAYLOAD. Validates it against the Nix-declared site table, queues it in
-the spool dir and detaches the worker. Announce and abort only update the
-listing: no spool, no worker. Stdout is the HTTP response body; a
+the pending directory and detaches the worker. Announce and abort only update the
+listing: no pending payload, no worker. Stdout is the HTTP response body; a
 non-zero exit makes webhook answer 500 with the stderr message.
 """
 
@@ -107,12 +107,12 @@ def validate(payload: object, hook_site: str, config: Config, now: int) -> str:
     raise Rejected("invalid action")
 
 
-def spool(state: StateDir, id: str, raw: str) -> None:
-    """Queues RAW for the worker. Creating the spool file is the replay gate: an id is accepted once."""
+def save_pending(state: StateDir, id: str, raw: str) -> None:
+    """Queues RAW for the worker. Creating the pending file is the replay gate: an id is accepted once."""
     if state.status_path(id).exists():
         raise Rejected("id already used")
     try:
-        fd = os.open(state.spool_path(id), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        fd = os.open(state.pending_path(id), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError:
         raise Rejected("id already used") from None
     with os.fdopen(fd, "w") as f:
@@ -182,7 +182,7 @@ def handle(
     job = {key: field(payload, key) for key in ("site", "action", "env", "branch", "sha", "run_url")}
     if job["action"] in ("announce", "abort"):
         return notice(config, id, job, url)
-    spool(config.state, id, raw)
+    save_pending(config.state, id, raw)
     config.state.write_job(id, **job, url=url)
     config.state.write_status(id, "queued", "queued", url)
     spawn(config, id)

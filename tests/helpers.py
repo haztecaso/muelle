@@ -85,7 +85,7 @@ def make_config(tmp_path, mode="dump", prune="host", dests=("nas", "cloud")):
                     "backup": {
                         "maintenance_mode": mode,
                         "excludes": ["wp-content/cache"],
-                        "spool": str(tmp_path / "spool"),
+                        "dump_dir": str(tmp_path / "dumps"),
                     },
                 }
             },

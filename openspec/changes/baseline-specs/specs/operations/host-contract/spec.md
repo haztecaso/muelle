@@ -26,7 +26,7 @@ The operator SHALL enable nginx through NixOS, define any access log format a si
 - **THEN** the build succeeds and nginx cannot start with that configuration
 
 ### Requirement: The operator leaves muelle's names and paths free
-The operator SHALL leave free the system users `muelle`, `muelle-backup` and `muelle-preview`, the group `muelle`, the users and groups named after each WordPress site's `appName`, the receiver's local port and the paths under `/run/muelle`, `/var/lib/muelle-backup`, `/var/lib/muelle-backup-spool`, `/var/lib/muelle-preview` and `/var/cache/nginx/<appName>`, and SHALL NOT otherwise define `services.webhook`.
+The operator SHALL leave free the system users `muelle`, `muelle-backup` and `muelle-preview`, the group `muelle`, the users and groups named after each WordPress site's `appName`, the receiver's local port and the paths under `/run/muelle`, `/var/lib/muelle-backup`, `/var/lib/muelle-backup-dumps`, `/var/lib/muelle-preview` and `/var/cache/nginx/<appName>`, and SHALL NOT otherwise define `services.webhook`.
 
 #### Scenario: Name taken by a human account
 - **GIVEN** the operator defines `users.users.muelle.isNormalUser = true`
@@ -132,7 +132,7 @@ The operator SHALL place the `root` of each WordPress site outside `/home`, sinc
 - **THEN** muelle raises no error, and the site's helper is declared without access to home directories
 
 ### Requirement: The system keeps no GitHub credential
-The system SHALL NOT keep a GitHub credential on the host: the token to download an artifact arrives in the signed payload of each job, is written to a spool file readable only by `muelle` that the worker deletes when it starts, and appears in no job record, status or journal of the receiver.
+The system SHALL NOT keep a GitHub credential on the host: the token to download an artifact arrives in the signed payload of each job, is written to a pending file readable only by `muelle` that the worker deletes when it starts, and appears in no job record, status or journal of the receiver.
 
 #### Scenario: Deploy
 - **GIVEN** a signed deploy payload with a token
