@@ -192,7 +192,7 @@ The system SHALL run backup previews on the executor the operator names, which b
 - **THEN** it fails
 
 ### Requirement: A remote executor serves its previews through the main host
-The system SHALL, when the executor is another host, run the start, stop, extend and list there and still serve each backup preview at the same URL on the main host, which proxies to the executor and adds the banner and the rewriting. The executor host SHALL need only the agent, the backup destinations and a web server for the main host, not the site's own services, vhosts or domain.
+The system SHALL, when the executor is another host, run the start, stop, extend and list there and still serve each backup preview at the same URL on the main host, which proxies to the executor and adds the banner and the rewriting. The executor host SHALL need only the agent, the backup destinations and nginx for the main host, not the site's own services, vhosts or domain.
 
 #### Scenario: Remote preview
 - **GIVEN** an executor on another host
@@ -222,8 +222,8 @@ The system SHALL accept jobs over the network only from the one client certifica
 - **WHEN** the operator evaluates the host configuration
 - **THEN** it fails
 
-### Requirement: The agent and its helper run a fixed list of actions
-The system SHALL let the agent accept only the actions to start, stop, extend and list backup previews and refuse any other action name, a body that is not exactly an id, a time, an action and its parameters, a body over 64 KiB, and an unknown path, and SHALL let the privileged helper of an executor accept only start, stop, extend, list and the sweep of expired ones, reachable only by root and the `muelle` group.
+### Requirement: The agent and the preview daemon run a fixed list of actions
+The system SHALL let the agent accept only the actions to start, stop, extend and list backup previews and refuse any other action name, a body that is not exactly an id, a time, an action and its parameters, a body over 64 KiB, and an unknown path, and SHALL let the preview daemon of an executor accept only start, stop, extend, list and the sweep of expired ones, reachable only by root and the `muelle` group.
 
 #### Scenario: Unknown action
 - **GIVEN** a job named `run.command`
@@ -232,7 +232,7 @@ The system SHALL let the agent accept only the actions to start, stop, extend an
 
 #### Scenario: Other user
 - **GIVEN** a user outside the `muelle` group
-- **WHEN** it connects to the helper's socket
+- **WHEN** it connects to the preview daemon's socket
 - **THEN** the connection is refused
 
 ### Requirement: The agent refuses stale and repeated jobs
@@ -248,12 +248,12 @@ The system SHALL refuse a job whose timestamp differs from the agent's clock by 
 - **WHEN** it is submitted
 - **THEN** it is refused as out of range
 
-### Requirement: The helper validates what a job asks for
+### Requirement: The preview daemon validates what a job asks for
 The system SHALL refuse a start whose parameters are not exactly the expected ones, whose archive is not a WordPress archive of the named site, whose paths are not plain absolute paths without `..`, whose destination the executor does not have, whose host is not the label under a domain, or whose lifetime is out of range, and SHALL put the reason in the job's record.
 
 #### Scenario: Path escape
 - **GIVEN** a start naming a site path containing `..`
-- **WHEN** the helper receives it
+- **WHEN** the preview daemon receives it
 - **THEN** the job fails with a message about the path
 
 ### Requirement: Jobs can be followed and failures are visible

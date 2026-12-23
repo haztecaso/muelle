@@ -42,7 +42,7 @@ The operator SHALL keep the clock of the host, of CI and of every executor host 
 - **THEN** it is refused as stale or future
 
 ### Requirement: The network lets the parties reach each other
-The operator SHALL let the host reach the artifact source (the GitHub API by default), the remote backup destinations and, for WordPress update checks, the outside network, SHALL let CI runners reach the host domain over HTTPS, and SHALL open in the host's firewall the ports of an agent and of the previews' data plane, since muelle opens none.
+The operator SHALL let the host reach the artifact source (the GitHub API by default), the remote backup destinations and, for WordPress update checks, the outside network, SHALL let the CI workflow reach the host domain over HTTPS, and SHALL open in the host's firewall the ports of an agent and of the previews' data plane, since muelle opens none.
 
 #### Scenario: Artifact source unreachable
 - **GIVEN** the host cannot reach the artifact source
@@ -108,7 +108,7 @@ The operator SHALL set `services.mysql.package` when any WordPress site is decla
 - **THEN** evaluation fails because that option has no value
 
 ### Requirement: The `muelle` group is the authorisation for muelle's sockets
-The operator SHALL treat membership of the group `muelle` as the authorisation to run any action of every site helper, to submit jobs to the agent and to reach the root helper of backup previews, and SHALL know that the `muelle-backup` user is a member.
+The operator SHALL treat membership of the group `muelle` as the authorisation to run any action of every site helper, to submit jobs to the agent and to reach the preview daemon of backup previews, and SHALL know that the `muelle-backup` user is a member.
 
 #### Scenario: Outside and inside the group
 - **GIVEN** a user outside the `muelle` group and a process running as `muelle`
@@ -132,7 +132,7 @@ The operator SHALL place the `root` of each WordPress site outside `/home`, sinc
 - **THEN** muelle raises no error, and the site's helper is declared without access to home directories
 
 ### Requirement: The system keeps no GitHub credential
-The system SHALL NOT keep a GitHub credential on the host: the token to download an artifact arrives in the signed payload of each job, is written to a pending file readable only by `muelle` that the worker deletes when it starts, and appears in no job record, status or journal of the receiver.
+The system SHALL NOT keep a GitHub credential on the host: the token to download an artifact arrives in the signed payload of each job, is saved as a pending payload readable only by `muelle` that the worker deletes when it starts, and appears in no job record, status or journal of the receiver.
 
 #### Scenario: Deploy
 - **GIVEN** a signed deploy payload with a token

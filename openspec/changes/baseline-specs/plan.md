@@ -3,7 +3,7 @@ name = "baseline-specs"
 description = "Describe what muelle does today as 13 capability specs and the first project glossary, with a few small code fixes where code and specs diverge."
 created_at = "2026-12-17T02:10:54Z"
 backlog = [54, 61, 62, 63, 64, 65, 66, 67, 68]
-last_implementation_at = "2026-12-23T00:11:46Z"
+last_implementation_at = "2026-12-23T00:22:40Z"
 
 [created_by]
 tool = "Claude Code"
@@ -111,10 +111,10 @@ Related backlog items: 050 (admin CLI gaps), 053 (option gaps), 059 (vocabulary)
 
 - `openspec validate --all --strict`: every change and spec keeps the format.
 
-- [ ] Compare the commands of `admin-cli` with the real command set, their exit codes and messages.
-- [ ] In `host-contract`, check the scenarios that rest on probes and not on a VM test (missing certificate, WordPress root under a home directory, nginx not enabled) and reword or drop the weak ones.
-- [ ] Read the glossary once more: every term the specs use is defined, no `Avoid:` synonym appears in them.
-- [ ] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
+- [x] Compare the commands of `admin-cli` with the real command set, their exit codes and messages.
+- [x] In `host-contract`, check the scenarios that rest on probes and not on a VM test (missing certificate, WordPress root under a home directory, nginx not enabled) and reword or drop the weak ones.
+- [x] Read the glossary once more: every term the specs use is defined, no `Avoid:` synonym appears in them.
+- [x] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
 
 ### Phase 6: small fixes in the Python code
 
@@ -139,6 +139,7 @@ Each fix has its own backlog item and is resolved entirely: 061 (the Python half
 - [ ] Write the run record of `run_site` in `src/muelle/backup.py` for any exception, copying the existing `HelperError` branch, with its test (item 065).
 - [ ] Handle the errors of the client calls in `src/muelle/client.py` as the item lists, with tests (item 066).
 - [ ] Make `muelle-backup orphan` exit non-zero for a key that is not an orphan, with its test, and say so in `site-backups` (item 067).
+- [ ] Add three tests to `tests/unit/test_backup.py` that pin what `site-backups` promises: a failed prune leaves the destination successful with its `prune_error`; the lock is taken before maintenance mode is switched on (the lock joins the event log of the order test); `make_stores` sets `BORG_PASSCOMMAND` and `BORG_RSH` for a destination with a passphrase and a key, and not the unencrypted variable.
 - [ ] Delete the dead code `preview.quoted`, `preview.STATES`, `jobs.JobState`, `protocol.Action`, `inventory.path` and the duplicated `SERVE_TIMEOUT` of `previewd.py` (item 068).
 - [ ] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
 
@@ -170,4 +171,4 @@ Resolves the items 054, 062, 063 and 064 entirely and the Nix half of 061.
 
 ## Next step
 
-Run `/openspec-apply-change` to review the next phase, phase 5 (operations and glossary).
+Run `/openspec-apply-change` to review the next phase, phase 6 (small Python fixes).
