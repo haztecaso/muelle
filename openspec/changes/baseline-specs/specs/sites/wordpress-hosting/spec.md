@@ -5,12 +5,27 @@ What muelle declares for a WordPress site (an experimental kind): a vhost, a PHP
 ## ADDED Requirements
 
 ### Requirement: Sites are declared with a domain and defaults derived from it
-The system SHALL declare a WordPress site under `services.muelle.wordpress.sites.<name>` with a `domain` of at least two dot-separated labels, and derive from it the certificate `acmeHost` (the domain), the `root` (`/var/www/wordpress/<domain>`) and the `appName` (`wp` plus the second-to-last label of the domain, when that label has only lowercase letters and digits), each of which the operator may override.
+The system SHALL declare a WordPress site under `services.muelle.wordpress.sites.<name>` with a `domain` of at least two dot-separated labels, and derive from it the certificate `acmeHost` (the domain), the `root` (`/var/www/wordpress/<domain>`) and the `appName` (`wp` plus the second-to-last label of the domain, with each hyphen written as an underscore), each of which the operator may override.
 
 #### Scenario: Defaults
 - **GIVEN** a site on `www.blog.test`
 - **WHEN** the operator sets nothing else
 - **THEN** `acmeHost` is `www.blog.test`, `root` is `/var/www/wordpress/www.blog.test` and `appName` is `wpblog`
+
+#### Scenario: Hyphen in the domain
+- **GIVEN** a site on `my-shop.test`
+- **WHEN** the operator sets nothing else
+- **THEN** `appName` is `wpmy_shop` and the database has that name
+
+#### Scenario: Hyphen in a chosen name
+- **GIVEN** a site with `appName = "wp-a"`
+- **WHEN** the host configuration is evaluated
+- **THEN** it fails because the name is not accepted
+
+#### Scenario: Name of a service account
+- **GIVEN** the site `blog` with `appName = "muelle"`
+- **WHEN** the host configuration is evaluated
+- **THEN** it fails naming the site `blog` and the name
 
 #### Scenario: Chosen name
 - **GIVEN** a site on `shop.test` with `appName = "wpstore"`
@@ -18,7 +33,7 @@ The system SHALL declare a WordPress site under `services.muelle.wordpress.sites
 - **THEN** the site's user, pool and database are named `wpstore`
 
 ### Requirement: appName is unique
-The system SHALL refuse two WordPress sites that share an `appName`.
+The system SHALL accept only an `appName` of lowercase letters, digits and underscores that does not start with a digit, SHALL refuse two WordPress sites that share an `appName`, and SHALL refuse an `appName` that is the account of a service (`root`, `nobody`, `nginx`, `mysql` or `muelle`), saying which site.
 
 #### Scenario: Clash
 - **GIVEN** two sites whose domains give the same `appName`
@@ -95,7 +110,7 @@ The system SHALL run each site's PHP in a pool named `phpfpm-<appName>` as the s
 - **THEN** its pool runs as `wpblog` and only nginx can connect to its socket
 
 ### Requirement: Each site has its own database and user
-The system SHALL enable MariaDB (the operator chooses its package) and create for each site a database and a user, both named after `appName` when it is made of lowercase letters, digits and underscores, with all privileges on that database only, authenticated through the unix socket as the site's system user, without a password.
+The system SHALL enable MariaDB (the operator chooses its package) and create for each site a database and a user, both named after `appName`, with all privileges on that database only, authenticated through the unix socket as the site's system user, without a password.
 
 #### Scenario: Access to the database
 - **GIVEN** a site `wpwp`

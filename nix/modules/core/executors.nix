@@ -138,63 +138,70 @@ in
     };
   };
 
-  config = mkIf acfg.enable {
-    services.muelle.executors.local.socket = lib.mkDefault acfg.socket;
+  config = lib.mkMerge [
+    # a main host without a local agent reaches its executors too: the Python side
+    # refuses a bad one in every command, so evaluation must refuse it first
+    (mkIf (cfg.enable || acfg.enable) {
+      assertions =
+        lib.mapAttrsToList (n: e: {
+          assertion = (e.socket == null) != (e.address == null);
+          message = "services.muelle.executors.${n}: set exactly one of socket and address";
+        }) cfg.executors
+        ++ lib.mapAttrsToList (n: e: {
+          assertion =
+            e.address == null
+            || e.insecureTransport
+            || (e.certFile != null && e.keyFile != null && e.serverCertFile != null);
+          message = "services.muelle.executors.${n}: address needs certFile, keyFile and serverCertFile (or insecureTransport)";
+        }) cfg.executors;
+    })
+    (mkIf acfg.enable {
+      services.muelle.executors.local.socket = lib.mkDefault acfg.socket;
 
-    assertions = [
-      {
-        assertion =
-          acfg.listen == null
-          || acfg.insecureTransport
-          || (acfg.certFile != null && acfg.keyFile != null && acfg.clientCertFile != null);
-        message = "services.muelle.agent.listen needs certFile, keyFile and clientCertFile (or insecureTransport)";
-      }
-    ]
-    ++ lib.mapAttrsToList (n: e: {
-      assertion = (e.socket == null) != (e.address == null);
-      message = "services.muelle.executors.${n}: set exactly one of socket and address";
-    }) cfg.executors
-    ++ lib.mapAttrsToList (n: e: {
-      assertion =
-        e.address == null
-        || e.insecureTransport
-        || (e.certFile != null && e.keyFile != null && e.serverCertFile != null);
-      message = "services.muelle.executors.${n}: address needs certFile, keyFile and serverCertFile (or insecureTransport)";
-    }) cfg.executors;
+      assertions = [
+        {
+          assertion =
+            acfg.listen == null
+            || acfg.insecureTransport
+            || (acfg.certFile != null && acfg.keyFile != null && acfg.clientCertFile != null);
+          message = "services.muelle.agent.listen needs certFile, keyFile and clientCertFile (or insecureTransport)";
+        }
+      ];
 
-    systemd.tmpfiles.rules = [ "d /run/muelle 0755 root root -" ];
+      systemd.tmpfiles.rules = [ "d /run/muelle 0755 root root -" ];
 
-    # Long-running, unlike the one-shot units: a switch restarts it. Jobs it was
-    # running fail ("agent restarted"); previews already started are units of their own.
-    systemd.services.muelle-agent = {
-      description = "muelle agent (executor of jobs)";
-      wantedBy = [ "multi-user.target" ];
-      after = [ "network.target" ];
-      environment.MUELLE_CONFIG = "${cfg.configFile}";
-      serviceConfig = {
-        ExecStart = "${cfg.package}/bin/muelle-agent";
-        User = "muelle";
-        Group = "muelle";
-        StateDirectory = "muelle-agent";
-        RuntimeDirectory = "muelle";
-        RuntimeDirectoryPreserve = true;
-        UMask = "0007";
-        Restart = "on-failure";
-        NoNewPrivileges = true;
-        PrivateTmp = true;
-        PrivateDevices = true;
-        ProtectSystem = "strict";
-        ProtectHome = true;
-        ProtectKernelTunables = true;
-        ProtectControlGroups = true;
-        RestrictSUIDSGID = true;
-        CapabilityBoundingSet = "";
-        RestrictAddressFamilies = [
-          "AF_UNIX"
-          "AF_INET"
-          "AF_INET6"
-        ];
+      # Long-running, unlike the one-shot units: a switch restarts it. Jobs it was
+      # running fail ("agent restarted"); previews already started are units of their own.
+      systemd.services.muelle-agent = {
+        description = "muelle agent (executor of jobs)";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "network.target" ];
+        environment.MUELLE_CONFIG = "${cfg.configFile}";
+        serviceConfig = {
+          ExecStart = "${cfg.package}/bin/muelle-agent";
+          User = "muelle";
+          Group = "muelle";
+          StateDirectory = "muelle-agent";
+          RuntimeDirectory = "muelle";
+          RuntimeDirectoryPreserve = true;
+          UMask = "0007";
+          Restart = "on-failure";
+          NoNewPrivileges = true;
+          PrivateTmp = true;
+          PrivateDevices = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          ProtectKernelTunables = true;
+          ProtectControlGroups = true;
+          RestrictSUIDSGID = true;
+          CapabilityBoundingSet = "";
+          RestrictAddressFamilies = [
+            "AF_UNIX"
+            "AF_INET"
+            "AF_INET6"
+          ];
+        };
       };
-    };
-  };
+    })
+  ];
 }

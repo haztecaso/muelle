@@ -184,12 +184,17 @@ The system SHALL report, with the reason and the unit that failed, a start whose
 - **THEN** the command fails with the executor's message and no mount or directory of it remains
 
 ### Requirement: The executor is chosen by the operator
-The system SHALL run backup previews on the executor the operator names, which by default is the agent of this host, reached either through a unix socket of this host or over the network, and SHALL refuse a configuration that names an executor that is not declared, or, on a host that runs an agent, an executor with both a socket and an address or with neither.
+The system SHALL run backup previews on the executor the operator names, which by default is the agent of this host, reached either through a unix socket of this host or over the network, and SHALL refuse a configuration that names an executor that is not declared, or an executor with both a socket and an address or with neither, or with an address and no certificates (unless the transport is declared insecure), whether or not the host runs an agent.
 
 #### Scenario: Both given
-- **GIVEN** a host that runs the agent and an executor configured with both a socket and an address
+- **GIVEN** an executor configured with both a socket and an address, on a host with or without the agent
 - **WHEN** the operator evaluates the host configuration
 - **THEN** it fails asking for exactly one
+
+#### Scenario: Address without certificates
+- **GIVEN** an executor with an address and no certificates, and no `insecureTransport`
+- **WHEN** the operator evaluates the host configuration, with or without the agent
+- **THEN** it fails saying the address needs certificates
 
 #### Scenario: Unknown executor
 - **GIVEN** backup previews name an executor that is not declared

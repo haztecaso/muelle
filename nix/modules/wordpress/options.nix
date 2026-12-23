@@ -32,14 +32,16 @@ let
           description = "ACME cert (security.acme.certs name) of the vhost.";
         };
         appName = mkOption {
-          type = types.strMatching "[a-z_][a-z0-9_-]*";
-          default = "wp${basename}";
+          type = types.strMatching "[a-z_][a-z0-9_]*";
+          default = "wp${lib.replaceStrings [ "-" ] [ "_" ] basename}";
           defaultText = lib.literalExpression ''"wp<second-to-last label of domain>"'';
           example = "wpblog";
           description = ''
             Name of the system user running the site's php-fpm pool, of its
             group, of the pool itself (`phpfpm-<appName>.service`) and of its
-            MariaDB database and user.
+            MariaDB database and user. Letters, digits and underscores:
+            the database name is not quoted in the grants, and a hyphen in
+            the default is mapped to an underscore.
           '';
         };
         root = mkOption {

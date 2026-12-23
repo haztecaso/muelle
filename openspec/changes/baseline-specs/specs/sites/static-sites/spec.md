@@ -34,12 +34,17 @@ The system SHALL use `https://<domain>` as the production URL of a static site w
 - **THEN** CI is told `https://site-a.test`, and when the operator sets `prodUrl = "https://www.site-a.test"`, then CI is told that instead
 
 ### Requirement: The prod host uses the site's certificate
-The system SHALL serve the prod host with the certificate named by the site's `acmeHost`, which defaults to the site's `domain`, and the operator SHALL provide that certificate.
+The system SHALL serve the prod host with the certificate named by the site's `acmeHost`, which defaults to the site's `domain`, and the operator SHALL provide that certificate. The system SHALL refuse a site with a `domain` and an `acmeHost` of null, naming the site.
 
 #### Scenario: Another certificate
 - **GIVEN** the operator sets `acmeHost = "shared.test"` on a site
 - **WHEN** the host configuration is evaluated
 - **THEN** the prod vhost uses the certificate `shared.test`
+
+#### Scenario: No certificate
+- **GIVEN** a site with a `domain` and `acmeHost = null`
+- **WHEN** the host configuration is evaluated
+- **THEN** it fails naming the site
 
 ### Requirement: The prod host can be extended
 The system SHALL append the site's `extraConfig` to the prod vhost and SHALL let the operator extend or override the vhost through the host's own definition of that domain.

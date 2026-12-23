@@ -1586,6 +1586,106 @@ let
       ];
     };
 
+    # a main host without a local agent still refuses a bad executor
+    testExecutorAssertionsWithoutAgent = {
+      expr = failedAssertions {
+        services.muelle.executors.both = {
+          socket = "/s";
+          address = "h:1";
+          insecureTransport = true;
+        };
+        services.muelle.executors.far.address = "agent.test:8443";
+      };
+      expected = [
+        "services.muelle.executors.both: set exactly one of socket and address"
+        "services.muelle.executors.far: address needs certFile, keyFile and serverCertFile (or insecureTransport)"
+      ];
+    };
+
+    testHyphenatedDomainGivesAValidAppName = {
+      expr =
+        let
+          c = eval {
+            services.mysql.package = pkgs.mariadb;
+            services.muelle.wordpress.sites."my-shop.test".domain = "my-shop.test";
+          };
+        in
+        {
+          app = c.services.muelle.wordpress.sites."my-shop.test".appName;
+          dbs = c.services.mysql.ensureDatabases;
+          failed = failedAssertions { };
+        };
+      expected = {
+        app = "wpmy_shop";
+        dbs = [ "wpmy_shop" ];
+        failed = [ ];
+      };
+    };
+
+    testAppNameWithAHyphenIsRefused = {
+      expr =
+        (builtins.tryEval (
+          (eval {
+            services.muelle.wordpress.sites.a = {
+              domain = "a.test";
+              appName = "wp-a";
+            };
+          }).services.muelle.wordpress.sites.a.appName
+        )).success;
+      expected = false;
+    };
+
+    testReservedAppNameIsRefused = {
+      expr = failedAssertions {
+        services.mysql.package = pkgs.mariadb;
+        services.muelle.wordpress.sites.blog = {
+          domain = "blog.test";
+          appName = "muelle";
+        };
+      };
+      expected = [
+        "services.muelle.wordpress.sites.blog: appName muelle is the account of a service (root, nobody, nginx, mysql, muelle); choose another"
+      ];
+    };
+
+    testStaticDomainNeedsACertificate = {
+      expr = failedAssertions {
+        services.muelle.static.sites = lib.mkForce {
+          demo = {
+            repo = "owner/demo";
+            secretFile = "/s";
+            domain = "demo.test";
+            acmeHost = null;
+          };
+        };
+      };
+      expected = [
+        "services.muelle.static.sites.demo: acmeHost cannot be null when domain is set (the vhost is HTTPS only)"
+      ];
+    };
+
+    testStaticDomainEqualToTheHostDomainIsRefused = {
+      expr = failedAssertions {
+        services.muelle.static.sites = lib.mkForce {
+          demo = {
+            repo = "owner/demo";
+            secretFile = "/s";
+            domain = "muelle.test";
+            previewApex = "muelle.test";
+          };
+        };
+      };
+      expected = [
+        "services.muelle.static.sites.demo: domain cannot be the muelle domain muelle.test, its vhost would merge with the host's"
+        "services.muelle.static.sites.demo: previewApex cannot be the muelle domain muelle.test"
+      ];
+    };
+
+    testPendingPayloadsExpire = {
+      expr = lib.elem "d /var/lib/muelle/pending 0700 muelle muelle 1d" default.systemd.tmpfiles.rules;
+      expected = true;
+    };
+
     # previews are off until asked for: no units, no vhost, no config section
     testPreviewsOffByDefault = {
       expr =

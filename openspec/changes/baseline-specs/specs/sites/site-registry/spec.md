@@ -86,12 +86,17 @@ The system SHALL accept only site names that match `[a-z0-9][a-z0-9-]*` and are 
 - **THEN** it fails saying `site-a` is declared more than once and that site names are unique across kinds
 
 ### Requirement: Production domains are unique across kinds
-The system SHALL refuse two sites that declare the same `domain`, whatever their kinds, and SHALL not count sites without a domain as clashing.
+The system SHALL refuse two sites that declare the same `domain`, whatever their kinds, and a site whose `domain` or `previewApex` is the host domain (its vhost would merge with the host's), and SHALL not count sites without a domain as clashing.
 
 #### Scenario: Shared domain
 - **GIVEN** two sites that both declare the domain `shared.test`
 - **WHEN** the host configuration is evaluated
 - **THEN** it fails naming both sites and the domain
+
+#### Scenario: Host domain
+- **GIVEN** a static site whose `domain` is the host domain
+- **WHEN** the host configuration is evaluated
+- **THEN** it fails naming the site and the domain
 
 #### Scenario: Sites without a domain
 - **GIVEN** two static sites that declare no domain and different production URLs

@@ -5,7 +5,7 @@ The payload that the CI action sends to the receiver, how the receiver validates
 ## ADDED Requirements
 
 ### Requirement: Signed requests only
-The system SHALL accept only a POST to `/hooks/<site>` whose `X-Muelle-Signature` header is the HMAC-SHA256 of the raw body under the secret of that site, and SHALL refuse any other request without creating a job.
+The system SHALL accept only a POST to `/hooks/<site>` whose `X-Muelle-Signature` header is the HMAC-SHA256 of the raw body under the secret of that site, and SHALL refuse any other request without creating a job. The HTTP status code of a refusal is not specified.
 
 #### Scenario: Wrong secret
 - **GIVEN** the site `site-a` has a secret

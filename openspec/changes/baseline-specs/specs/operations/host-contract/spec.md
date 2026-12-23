@@ -132,9 +132,14 @@ The operator SHALL place the `root` of each WordPress site outside `/home`, sinc
 - **THEN** muelle raises no error, and the site's helper is declared without access to home directories
 
 ### Requirement: The system keeps no GitHub credential
-The system SHALL NOT keep a GitHub credential on the host: the token to download an artifact arrives in the signed payload of each job, is saved as a pending payload readable only by `muelle` that the worker deletes when it starts, and appears in no job record, status or journal of the receiver.
+The system SHALL NOT keep a GitHub credential on the host: the token to download an artifact arrives in the signed payload of each job, is saved as a pending payload readable only by `muelle` that the worker deletes when it starts (and that the host deletes after a day if the worker never did), and appears in no job record, status or journal of the receiver.
 
 #### Scenario: Deploy
 - **GIVEN** a signed deploy payload with a token
 - **WHEN** the job runs
 - **THEN** the token is not in the job's status, in its record or in the receiver's journal
+
+#### Scenario: Pending payload that was never picked up
+- **GIVEN** a pending payload older than a day
+- **WHEN** the host cleans its temporary files
+- **THEN** the payload is deleted

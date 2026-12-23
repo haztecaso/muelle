@@ -176,6 +176,16 @@ in
       message = "services.muelle.static.sites.${name}: publicPreviews needs previewApex";
     }) sites
     ++ lib.mapAttrsToList (name: s: {
+      # forceSSL without a certificate would break the vhost
+      assertion = s.domain != null -> s.acmeHost != null;
+      message = "services.muelle.static.sites.${name}: acmeHost cannot be null when domain is set (the vhost is HTTPS only)";
+    }) sites
+    ++ lib.mapAttrsToList (name: s: {
+      # the apex of the previews would take over the host's own vhost
+      assertion = s.previewApex != cfg.domain;
+      message = "services.muelle.static.sites.${name}: previewApex cannot be the muelle domain ${cfg.domain}";
+    }) sites
+    ++ lib.mapAttrsToList (name: s: {
       assertion = s.securityHeaders == null;
       message = "services.muelle.static.sites.${name}.securityHeaders was removed in muelle 4.0.0: set services.muelle.static.sites.${name}.headers (name = value; null drops one) instead";
     }) sites;

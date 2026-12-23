@@ -3,7 +3,7 @@ name = "baseline-specs"
 description = "Describe what muelle does today as 13 capability specs and the first project glossary, with a few small code fixes where code and specs diverge."
 created_at = "2026-12-17T02:10:54Z"
 backlog = [54, 61, 62, 63, 64, 65, 66, 67, 68, 70, 71, 72, 73, 74]
-last_implementation_at = "2026-12-23T00:46:14Z"
+last_implementation_at = "2026-12-23T00:59:43Z"
 
 [created_by]
 tool = "Claude Code"
@@ -189,14 +189,14 @@ Resolves the items 054, 062, 063 and 064 entirely and the Nix half of 061.
 
 - `tests/eval.nix`: a hyphenated domain gives an underscored `appName` and a valid database name; a reserved `appName` is refused; an executor with a socket and an address is refused without the local agent; an `address` executor without certificates is refused; the two static configurations are refused; the pending rule carries an age.
 
-- [ ] Remove the dead `trigger-rule-mismatch-http-response-code` setting from `nix/modules/core/units.nix` and say in `deploy-protocol` that the status code of a rejection is not specified (item 061).
-- [ ] Restrict and default `appName` in `nix/modules/wordpress/options.nix`, add the reserved-account assertion in `nix/modules/wordpress/default.nix` and update `wordpress-hosting` (item 054).
-- [ ] Move the executor assertions out of `mkIf agent.enable` in `nix/modules/core/executors.nix`, copying the eval tests of `tests/eval.nix`, and drop the qualification from `backup-previews` (item 062).
-- [ ] Add the two static assertions in `nix/modules/static/default.nix` and `nix/modules/core/registry.nix` and update `static-sites` and `site-registry` (item 063).
-- [ ] Add an age to the `pending/` rule in `nix/modules/core/default.nix` (item 064).
-- [ ] Comment on items 045 to 060 whose findings these fixes touched, if any remain.
-- [ ] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
+- [x] Remove the dead `trigger-rule-mismatch-http-response-code` setting from `nix/modules/core/units.nix` and say in `deploy-protocol` that the status code of a rejection is not specified (item 061).
+- [x] Restrict and default `appName` in `nix/modules/wordpress/options.nix`, add the reserved-account assertion in `nix/modules/wordpress/default.nix` and update `wordpress-hosting` (item 054).
+- [x] Move the executor assertions out of `mkIf agent.enable` in `nix/modules/core/executors.nix`, copying the eval tests of `tests/eval.nix`, and drop the qualification from `backup-previews` (item 062).
+- [x] Add the two static assertions in `nix/modules/static/default.nix` and `nix/modules/core/registry.nix` and update `static-sites` and `site-registry` (item 063).
+- [x] Add an age to the `pending/` rule in `nix/modules/core/default.nix` (item 064).
+- [x] Comment on items 045 to 060 whose findings these fixes touched, if any remain.
+- [x] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
 
 ## Next step
 
-Run `/openspec-apply-change` to implement the next phase, phase 7 (small fixes in the module options).
+All phases are done. Review the change, then run `scripts/land` and archive it (the items in `backlog` close on archive).

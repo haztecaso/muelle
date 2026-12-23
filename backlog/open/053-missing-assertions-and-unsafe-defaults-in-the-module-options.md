@@ -25,3 +25,9 @@ Found while checking the specs against the code. Capabilities: `operations/host-
 - **`defaultTtlSeconds` is not validated**: see [[051]].
 
 Related: [[043]], [[045]], [[046]], [[052]], [[062]], [[063]], [[064]].
+
+## Comments
+
+### 2026-12-23T00:59:43Z
+
+Phase 7 of `baseline-specs` fixed the findings of items 054, 062, 063 and 064 and the Nix half of 061: `appName` restricted and checked against service accounts, executor assertions on every host, the two static assertions, an age on the pending rule. What remains here is not fixed by them.

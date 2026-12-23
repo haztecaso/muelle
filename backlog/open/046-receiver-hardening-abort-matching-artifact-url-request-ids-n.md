@@ -22,3 +22,7 @@ The percent-encoded dot segments moved to [[073]] and the id gate of announce an
 ### 2026-12-23T00:44:25Z
 
 Decided while planning the phase 6b of `baseline-specs`: the loose abort matching with an empty `run_url` stays as it is. Requiring a non-empty `run_url` would make every abort a no-op where the client sends none (not github.com), so the announce of a failed build would stay "building" until the listing hides it; the real fix needs a client run id in the payload, a protocol change.
+
+### 2026-12-23T00:59:43Z
+
+The dead `trigger-rule-mismatch-http-response-code` was removed (item 061); the status code of a rejection stays unspecified and a thin wrapper that answers 4xx remains open here.

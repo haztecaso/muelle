@@ -15,6 +15,14 @@ let
   inherit (lib) mkIf;
   cfg = config.services.muelle;
   sites = cfg.wordpress.sites;
+  # accounts the host or muelle declare themselves, that an appName could reach
+  reservedAccounts = [
+    "root"
+    "nobody"
+    "nginx"
+    "mysql"
+    "muelle"
+  ];
   backupOn = s: cfg.backups.destinations != { } && s.backup.enable;
 in
 {
@@ -74,7 +82,12 @@ in
         assertion = lib.allUnique (lib.mapAttrsToList (_: s: s.appName) sites);
         message = "services.muelle.wordpress.sites: two sites share the same appName";
       }
-    ];
+    ]
+    ++ lib.mapAttrsToList (name: s: {
+      # their users and groups would merge silently into the account of the service
+      assertion = !(lib.elem s.appName reservedAccounts);
+      message = "services.muelle.wordpress.sites.${name}: appName ${s.appName} is the account of a service (${lib.concatStringsSep ", " reservedAccounts}); choose another";
+    }) sites;
 
     users = lib.mkMerge (
       lib.mapAttrsToList (_: s: {
