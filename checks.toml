@@ -150,6 +150,15 @@ description = "The NixOS module and the Python package agree on the JSON config.
 when = "Before merging a change to the module options or the config readers."
 
 [[check]]
+name = "mu-plugins"
+tier = 2
+cost = "minutes"
+files = '^(nix/modules/wordpress/|tests/php/|flake\.)'
+run = 'nix build ".#checks.$CHECK_SYSTEM.mu-plugins" --no-link'
+description = "The must-use plugins that muelle links into WordPress sites do what the specs say (against a stub of WordPress)."
+when = "Before merging a change to the managed must-use plugins."
+
+[[check]]
 name = "docs"
 tier = 2
 cost = "minutes"

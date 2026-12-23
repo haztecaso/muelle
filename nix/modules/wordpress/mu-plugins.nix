@@ -1,5 +1,5 @@
 # Must-use plugins managed by muelle, linked into each site's
-# `wp-content/mu-plugins` by a oneshot unit on every activation:
+# `wp-content/mu-plugins` by a oneshot unit (at boot and when its options change):
 # `hardening.php` (anonymous visitors cannot enumerate users), a generated one
 # that sets `DISALLOW_FILE_EDIT` and `DISALLOW_FILE_MODS` (`hardening.disableFileEdit`,
 # `hardening.disableFileMods`) and one that stops WordPress generating the image

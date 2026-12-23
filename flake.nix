@@ -111,6 +111,11 @@
             inherit pkgs muelle;
             inherit (eval) settings;
           };
+          # the logic of the managed must-use plugins, run against a stub of WordPress
+          mu-plugins = pkgs.runCommand "muelle-mu-plugins" { nativeBuildInputs = [ pkgs.php ]; } ''
+            php ${./tests/php/hardening-test.php} ${./nix/modules/wordpress/mu-plugins/hardening.php}
+            touch $out
+          '';
           vm = pkgs.testers.runNixOSTest (
             import ./tests/vm.nix { muelleModule = self.nixosModules.default; }
           );
