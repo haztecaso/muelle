@@ -3,7 +3,7 @@ name = "baseline-specs"
 description = "Describe what muelle does today as 13 capability specs and the first project glossary, with a few small code fixes where code and specs diverge."
 created_at = "2026-12-17T02:10:54Z"
 backlog = [54, 61, 62, 63, 64, 65, 66, 67, 68]
-last_implementation_at = "2026-12-22T23:54:55Z"
+last_implementation_at = "2026-12-23T00:00:18Z"
 
 [created_by]
 tool = "Claude Code"
@@ -39,6 +39,7 @@ Give muelle its first specs and glossary, derived from the code and tests as the
 - The phases below are the maintainer's review of the specs against the code, one group at a time.
 - The CI action is unchanged by this change, except for the small client fixes of the last phase, which keep its inputs and outputs.
 - The backlog items 045 to 060 hold the findings the specs do not promise. The small fixes of the last two phases were split out of them into items of their own (054, 061 to 068), so that this change resolves each of those entirely; the rest of 045 to 060 stays open.
+- A directory without an index answers 403 on the static hosts: the spec promises 404 only for URLs that name neither a file nor a directory, and item 058 keeps the rest. The WordPress requirement that only the site's own headers are sent stays, worded as the current behaviour of an experimental kind, until item 033 decides.
 - Out of scope: the rest of those items, rewriting the documentation, retiring the ADRs, and behaviour that is still only an open backlog item (restores, alerts, web UI, automatic WordPress init).
 
 ## Phases
@@ -81,10 +82,10 @@ Related backlog items: 033 (headers), 054 (`appName`), 055 (mu-plugins), 056 (pa
 
 - `openspec validate baseline-specs --strict`: the specs keep the format.
 
-- [ ] Read each requirement against the Nix modules, `tests/eval.nix` and the site subtests of `tests/vm.nix`.
-- [ ] Decide whether a directory without an index answering 403 on the static hosts needs a requirement (item 058).
-- [ ] Decide whether the "only the site's own headers" requirement of WordPress stays until backlog item 033 is decided.
-- [ ] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
+- [x] Read each requirement against the Nix modules, `tests/eval.nix` and the site subtests of `tests/vm.nix`.
+- [x] Decide whether a directory without an index answering 403 on the static hosts needs a requirement (item 058).
+- [x] Decide whether the "only the site's own headers" requirement of WordPress stays until backlog item 033 is decided.
+- [x] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
 
 ### Phase 4: review of backups
 
@@ -169,4 +170,4 @@ Resolves the items 054, 062, 063 and 064 entirely and the Nix half of 061.
 
 ## Next step
 
-Run `/openspec-apply-change` to review the next phase, phase 3 (sites).
+Run `/openspec-apply-change` to review the next phase, phase 4 (backups).
