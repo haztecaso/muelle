@@ -9,7 +9,7 @@ github = 55
 
 ## Context and goal
 
-The web UI is going to be **redesigned from scratch**: UI/UX, stack, architecture and code design. The current listing design is ignored. This issue is the initial UI/UX analysis, done with agentic design skills (e.g. *taste*, *impeccable*; they need installing).
+The web UI is going to be **redesigned from scratch**: UI/UX, stack, architecture and code design. The current listing design is ignored. This issue is the initial UI/UX analysis, done by hand: information architecture first (screen inventory, greyscale structures), real product references chosen by the maintainer, tokens in a design document, then one screen at a time with a screenshot review loop. Agentic design skills (*taste*, *impeccable*) were tried and dropped: their output was generic.
 
 No blockers: can start any time.
 
@@ -23,7 +23,7 @@ Scope of the analysis:
 
 ## Open decisions
 
-- Which design skills/tools to use and how to capture their output in the repo.
+- How to capture the design output (inventory, tokens, screens) in the repo, and when to delete the throwaway prototypes.
 - Desktop-first or mobile-friendly from the start?
 
 ## When starting this issue
