@@ -54,6 +54,19 @@ The system SHALL put the site in maintenance mode through its site helper accord
 - **WHEN** it is backed up
 - **THEN** it is still in maintenance mode afterwards and its record says maintenance was active
 
+### Requirement: Maintenance mode is switched off when a step fails
+The system SHALL switch maintenance mode off again when the dump or the archiving fails, and SHALL report in the run's error if it could not. When it cannot switch it off after the dump in mode `dump`, it SHALL still archive the files and SHALL fail the run with that error.
+
+#### Scenario: Dump fails
+- **GIVEN** the database dump fails
+- **WHEN** the run ends
+- **THEN** the site is out of maintenance mode and the failure is recorded
+
+#### Scenario: Switching off fails
+- **GIVEN** the helper cannot switch maintenance mode off after the dump
+- **WHEN** the run ends
+- **THEN** the files are still archived, the run is recorded as failed and the error says maintenance mode may still be on
+
 ### Requirement: The database dump is taken as the site's own user and removal is requested after use
 The system SHALL have the site helper dump the database as the site's user into the dump directory of that site, and SHALL ask the helper to remove the dump, and any partial dump, from it when the run of that site ends, whatever its result, and SHALL record a removal that failed in the run's record and fail the run.
 

@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: The operator leaves muelle's names and paths free
-The operator SHALL leave free the system users `muelle`, `muelle-backup`, `muelle-preview` and `muelle-preview-<n>`, the groups `muelle` and `muelle-site`, the users and groups named after each WordPress site's `appName`, the receiver's local port and the paths under `/run/muelle`, `/var/lib/muelle-backup`, `/var/lib/muelle-backup-dumps`, `/var/lib/muelle-preview` and `/var/cache/nginx/<appName>`, and SHALL NOT otherwise define `services.webhook`.
+The operator SHALL leave free the system users `muelle`, `muelle-backup`, and `muelle-preview`, the groups `muelle` and `muelle-site`, the users and groups named after each WordPress site's `appName`, the receiver's local port and the paths under `/run/muelle`, `/var/lib/muelle-backup`, `/var/lib/muelle-backup-dumps`, `/var/lib/muelle-preview` and `/var/cache/nginx/<appName>`, and SHALL NOT otherwise define `services.webhook`.
 
 #### Scenario: Name taken by a human account
 - **GIVEN** the operator defines `users.users.muelle.isNormalUser = true`

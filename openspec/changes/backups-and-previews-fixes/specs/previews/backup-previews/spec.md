@@ -222,18 +222,8 @@ The system SHALL refuse a configuration whose default lifetime of backup preview
 - **WHEN** the operator evaluates the host configuration
 - **THEN** it fails saying the default must be between 60 seconds and the maximum
 
-### Requirement: Services of a backup preview are confined and isolated from each other
-The system SHALL run the database, import, PHP and web services of a backup preview as that backup preview's own preview user, with no capabilities, a restricted filesystem view and a memory limit each, and SHALL run the services that mount the archive and the overlay with a memory limit, without network where every destination is a local path, and with only the capabilities mounting needs, so that one backup preview cannot read the files, database or sockets of another.
-
-#### Scenario: Different users
-- **GIVEN** two running backup previews on one executor
-- **WHEN** their services are inspected
-- **THEN** each runs as its own unprivileged preview user and the two users differ
-
-#### Scenario: Reading another backup preview
-- **GIVEN** two running backup previews on one executor
-- **WHEN** the PHP of one tries to read the database socket or the files of the other
-- **THEN** it is refused
+### Requirement: The services that mount a backup preview are confined
+The system SHALL run the services that mount the archive and the overlay of a backup preview with a memory limit, without network where every destination is a local path (the overlay never has network), and with only the capabilities mounting needs.
 
 #### Scenario: Mount services
 - **GIVEN** a running backup preview
@@ -247,12 +237,6 @@ The system SHALL answer the stop, extend and list of backup previews while start
 - **GIVEN** the maximum number of backup previews is starting
 - **WHEN** the operator lists or stops another backup preview
 - **THEN** it is answered without waiting for a start to end
-
-## REMOVED Requirements
-
-### Requirement: Services of a backup preview are confined but not isolated from each other
-**Reason**: Each backup preview now runs as its own preview user, so the limitation this requirement stated no longer exists.
-**Migration**: See "Services of a backup preview are confined and isolated from each other".
 
 ### Requirement: The limits of a backup preview are the executor's
 The system SHALL apply to a backup preview the maximum lifetime, the maximum number and the memory and PHP limits of the executor host's own configuration, and send the main host's default lifetime with each start.

@@ -1,9 +1,3 @@
-## Added
-
-### Preview user
-The unprivileged system user that the services of one running backup preview run as. Each running backup preview has its own, so one backup preview cannot read the files, database or sockets of another.
-Avoid: preview account, sandbox user.
-
 ## Changed
 
 ### Preview lifetime

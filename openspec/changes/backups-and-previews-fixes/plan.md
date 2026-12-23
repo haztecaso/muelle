@@ -1,6 +1,6 @@
 +++
 name = "backups-and-previews-fixes"
-description = "Fix the backup run, the backup inventory, the site helper limits and group, and the lifecycle, transport, confinement and isolation of backup previews."
+description = "Fix the backup run, the backup inventory, the site helper limits and group, and the lifecycle, transport and confinement of backup previews."
 created_at = "2026-12-23T09:53:35Z"
 backlog = [48, 51, 52] # 049 and 053 stay open: each phase that fixes a bullet comments on the item
 
@@ -17,20 +17,20 @@ reasoning_effort = "medium"
 
 ## Goal
 
-A backup run names, prunes and records what it did correctly, the inventory never loses the last good facts, and a dump that takes longer than two minutes is no longer killed. A backup preview ends when it should, never outlives its record or the other way round, cannot be mistaken for a leftover while it starts, and cannot reach another preview, while the backup user stops sharing a group with the agent and the root helper.
+A backup run names, prunes and records what it did correctly, the inventory never loses the last good facts, and a dump that takes longer than two minutes is no longer killed. A backup preview ends when it should, never outlives its record or the other way round, cannot be mistaken for a leftover while it starts, while the backup user stops sharing a group with the agent and the root helper.
 
 ## Decisions
 
 **Verified in the code before planning** (items dated 2026-12-17, bullets re-read against `main`):
 
 - A dump over `siteHelper.timeoutSec` is killed. Confirmed by reading: the per-request service has `RuntimeMaxSec = timeoutSec` (default 120, nothing overrides it for WordPress), while `DUMP_TIMEOUT` is 3600 in `wordpress.py`, so systemd wins; the `finally` of `dump_action` never runs, which leaves `db.sql.tmp`. `docs/src/explanation/host-contract.md` already says so. Phase 3 opens with a VM subtest that shows it (a dump that outlives a short `timeoutSec`), then fixes it.
-- Writes into the site files of a backup preview fail. Confirmed by reading, not by running: `ReadWritePaths` holds only `${run}/%i` and `${scratch}/%i/db`, and `ProtectSystem=strict` makes the overlay mount `merged` read-only in the unit's namespace. The 052 item names the wrong path: the path that matters is `${scratch}/%i/merged`, the mount the PHP writes through, not `upper`. Phase 8 opens with a VM subtest that shows `EROFS` from inside the PHP unit's namespace. What to do about it needs the maintainer (see below).
+- Writes into the site files of a backup preview fail. Confirmed by reading, not by running: `ReadWritePaths` holds only `${run}/%i` and `${scratch}/%i/db`, and `ProtectSystem=strict` makes the overlay mount `merged` read-only in the unit's namespace. The 052 item names the wrong path: the path that matters is `${scratch}/%i/merged`, the mount the PHP writes through, not `upper`. Phase 8 opens with a VM subtest that shows `EROFS` from inside the PHP unit's namespace. The maintainer chose to fix it: `ReadWritePaths` of the PHP unit gets `${scratch}/%i/merged` (the files go to `upper`, ephemeral, with no disk quota).
 - Still true and in scope: the five bullets of 048 that remain after 065, the four of 049 requested, the bullets of 051, 052 and 053 requested. Nothing else was found fixed in the code; the bullets already split out and closed (the missing run record in 065, the exit status of `orphan` in 067, the answer of `stop` for an unknown label in 072) were never in scope. The `defaultTtlSeconds` assertion is one bullet in both 051 and 053.
 - Left out of 052: the security headers of the backup preview vhosts belong to another change. A comment on 033 carries the bullet (last task), so closing 052 loses nothing. 048 is fully resolved by phases 1 and 2.
 
 **Backups** (phases 1 and 2)
 
-- The archive name is taken inside the lock, once. Prune moves out of the maintenance bracket for every mode, after all destinations are written (instead of only for `full`: one rule, same result for `dump` and `off`). A failed `maintenance off` is left as today: it is the open decision of 049.
+- The archive name is taken inside the lock, once. Prune moves out of the maintenance bracket for every mode, after all destinations are written (instead of only for `full`: one rule, same result for `dump` and `off`). A failed `maintenance off` after the dump (mode `dump`) no longer aborts the archive: `off` leaves the try block, its error goes in the run record, `ok` is false and the exit status 1, and the files are still archived (decided by the maintainer; archiving needs no helper, and a backup preview hides `.maintenance` anyway).
 - A dump that cannot be removed fails the run and is recorded as `cleanup_error` (instead of only logging it: a plain-text database copy left in a spool is the case the run exists to prevent).
 - An unparsable compaction stamp counts as never compacted and is rewritten after the next compaction.
 - The repository refresh moves after compaction in `run`.
@@ -43,7 +43,7 @@ A backup run names, prunes and records what it did correctly, the inventory neve
 - `dump` gets its own limit, `siteHelper.dumpTimeoutSec` (default 3600), and the helper enforces the budget of each action itself with an alarm that raises, so the `finally` of the dump runs and the caller gets a timeout message. `RuntimeMaxSec` of a backed-up site's helper becomes the longest budget plus 30 s and stays the backstop (instead of deriving the wp-cli timeouts from the remaining time, which would leave the six calls of an inventory unbounded by one number). Both numbers reach the Python side through the config JSON.
 - The site helper sockets get the group `muelle-site`, which holds `muelle` and `muelle-backup`; `muelle-backup` leaves `muelle`. No option changes name or goes away, so there is no `mkRemovedOptionModule`: the migration note is in the host contract guide (operators who put their own users in `muelle` to reach a helper add them to `muelle-site`).
 
-**Backup previews** (phases 5 to 9)
+**Backup previews** (phases 5 to 8)
 
 - `extend` keeps its name and never shortens (`max` of the current expiry and now plus the duration) and stops at `created + maxTtl`, so `RuntimeMaxSec = maxTtl + 600` remains a correct backstop (instead of `set-lifetime`, a breaking rename, or of dropping `RuntimeMaxSec`, which leaves the sweep alone against a hung timer).
 - A record is running only if its target is active. `list`, `up`, `extend` and `sweep` ask systemd (`running_labels`); `sweep` ends the records whose target is gone.
@@ -57,10 +57,11 @@ A backup run names, prunes and records what it did correctly, the inventory neve
 - `X-Muelle-Origin` is hidden from the visitor with `proxy_hide_header` on the main host. The `sub_filter` reads the upstream value, which is unaffected.
 - The store and overlay units get `MemoryMax`, no network where nothing needs it (the overlay always, the store when every destination is a local path), address-family, personality and real-time restrictions. No `ProtectSystem` or `PrivateTmp`: they mount in the host's namespace.
 - The preview daemon names a site whose name cannot be a host name instead of blaming the archive (only `label_for`: the other refusals of `preview_cmd` stay with 050).
-- One preview user per running backup preview, `muelle-preview-<n>` for `n` up to `maxPreviews`, picked by the daemon and recorded. The step process starts as root with only `CAP_SETUID` and `CAP_SETGID` in its bounding set and drops to that user before it executes the service (instead of a drop-in per instance, which needs a `daemon-reload` per start). This is the largest and least certain phase, the last one, and can be cut without touching the others (the spec requirement is then kept as it is today).
+- All backup previews of an executor keep sharing one user (decided by the maintainer: one trust domain, so the gain does not pay for `maxPreviews` users, a privilege drop and VM-only testing). The limitation stays in the spec as it is and is documented in the executors ADR and the host contract guide; a backlog item (last task of phase 8) holds the design for a per-preview user for a later decision.
 - The CI action (`action.yml`, `muelle.client`, `muelle.protocol`) is unchanged; the payload and the agent protocol do not change.
-- New host assumptions, stated in the spec deltas: the names `muelle-site` and `muelle-preview-<n>` are free (reserved for `appName` too), and the limits of backup previews are those of the executor host.
-- Out of scope: the orphan definition and the failed `maintenance off` after the dump (049, open for the maintainer); the rest of 049 (dump and files in one moment), 053 and 050; 045, 046, 057, 058, 075, 060 and 059; security headers of the preview vhosts (033).
+- New host assumptions, stated in the spec deltas: the name `muelle-site` is free (reserved for `appName` too), and the limits of backup previews are those of the executor host.
+- The orphan definition stays: an orphan is an archive whose site has no backup on the host, including a site with `backup.enable = false` (decided by the maintainer; code, spec and glossary already agree, so the 049 bullet was stale and gets a comment, no change).
+- Out of scope: the rest of 049 (dump and files in one moment), 053 and 050; 045, 046, 057, 058, 075, 060 and 059; security headers of the preview vhosts (033).
 
 ## Phases
 
@@ -81,12 +82,13 @@ def _compacted(config) -> dict[str, str]    # only entries that are strings
 **Tests**
 
 - `tests/unit/test_backup.py` (`run_site` with a fake store and helper): the name carries the time taken after the lock is acquired (a lock held by a thread, clock advanced); with mode `full` the calls are `on`, dump, creates, `off`, prunes, `cleanup`, and in `dump` and `off` the prunes come after the creates; `cleanup` failing sets `cleanup_error`, `ok` false and the helper's other calls still happen; a prune error still does not fail a destination.
+- `tests/unit/test_backup.py` (`maintenance off` after the dump fails in mode `dump`): the archive is still created and pruned, the record has the error, `ok` is false and `run` returns 1; with mode `full` a failed `off` still fails the run as before.
 - `tests/unit/test_backup.py` (`_compact`): a stamp that is not a time, a non-string, and a file that is not an object all compact and rewrite; `run` calls `refresh_repositories` after `_compact` (call order).
 
-- [ ] Edit `src/muelle/backup.py`: move `archive_name` inside `locked`; split `_archive` into create and prune and prune after the maintenance bracket; keep `cleanup`'s error in the record (`cleanup_error`), include it in `ok` and print it; validate the stamp in `_compacted`/`_compact`; call `refresh_repositories` after `_compact`. Keep the handling of a failed `maintenance off` as it is.
+- [ ] Edit `src/muelle/backup.py`: move `archive_name` inside `locked`; split `_archive` into create and prune and prune after the maintenance bracket; keep `cleanup`'s error in the record (`cleanup_error`), include it in `ok` and print it; validate the stamp in `_compacted`/`_compact`; call `refresh_repositories` after `_compact`. Move the `off` call of mode `dump` out of the try block: record its error (the "maintenance mode may still be ON" text), set `ok` false, and archive anyway.
 - [ ] Update the tests above, copying the fakes of the existing `run_site` tests.
 - [ ] Update the module docstring of `backup.py` (lock scope, order) and `docs/src/guides` if it describes the order of a run.
-- [ ] Comment on backlog item 049 (`scripts/backlog comment 049`): stamp before the lock, prune inside maintenance and the locks are done; the orphan definition, the failed `maintenance off` and the files and database moment in `dump` remain open.
+- [ ] Comment on backlog item 049 (`scripts/backlog comment 049`): stamp before the lock, prune inside maintenance and the locks are done; a failed `maintenance off` after the dump no longer loses the archive; the orphan bullet is not a bug (glossary, spec and code already say a site with backup turned off is an orphan); the files and database moment in `dump` remains open.
 - [ ] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
 
 ### Phase 2: The backup inventory keeps what it knew
@@ -267,8 +269,6 @@ executor.certFile != null && executor.keyFile != null && executor.serverCertFile
 
 The services that mount the archive and the overlay have a memory limit and only what mounting needs, and the PHP of a backup preview can write its own copy of the site's files.
 
-Open decision before the last two tasks: this phase assumes the spec promise stays and `ReadWritePaths` is fixed. If the maintainer prefers to drop the promise, the second task and the `Uploading a file` scenario are replaced by a spec line saying that the site's files are read-only in a backup preview.
-
 **Contracts**
 
 ```nix
@@ -286,35 +286,7 @@ Open decision before the last two tasks: this phase assumes the spec promise sta
 - [ ] First: add the subtest that writes from the PHP unit's namespace and expect `EROFS` (this verifies the claim of 052); ask before running the VM tests.
 - [ ] Edit `nix/modules/core/previews.nix`: confinement of the store and overlay units, `ReadWritePaths` of the PHP unit.
 - [ ] Update the tests above, and `src/muelle/preview.py` docstring and `docs/src/explanation/decisions/0003-executors-and-previews.md` where they describe what the overlay allows.
-- [ ] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any. Ask before running the NixOS VM tests.
-
-### Phase 9: One user per backup preview
-
-Each running backup preview runs its database, import, PHP and web services as its own `muelle-preview-<n>`, so previews of different sites on one executor cannot read each other.
-
-**Contracts**
-
-```nix
-users.users."muelle-preview-<n>"  # n = 1 .. maxPreviews, group of the same name; replaces muelle-preview
-# units: no User=; CapabilityBoundingSet = [ "CAP_SETUID" "CAP_SETGID" ]; the step drops to the user in params.json
-```
-
-```python
-# muelle.preview
-@dataclass class Record: ... user: str            # "muelle-preview-<n>"
-# muelle.previewd: Previewd._free_user() -> str; Host.prepare(layout, user, group) uses it
-# params.json gains "user"; muelle-preview-step drops privileges before exec
-```
-
-**Tests**
-
-- `tests/unit/test_previewd.py`: two starts get different users, a stopped preview's user is reused, a start with none free is refused like the maximum.
-- `tests/unit/test_preview_steps.py` (new, fake `os`): the step sets groups, gid and uid in that order before it executes, and refuses to run without a `user`.
-- `tests/eval.nix`: `maxPreviews` users exist; the units have no `User` and an empty set of capabilities after the drop.
-- `tests/vm-executor.nix`: two previews started on one executor run as different users, and from the PHP of one, reading the other's `db.sock` and `merged` fails.
-
-- [ ] Edit `src/muelle/previewd.py`, `src/muelle/preview.py`, `src/muelle/preview_steps.py` and `nix/modules/core/previews.nix`. Copy the user handling of `SystemHost.prepare`.
-- [ ] Update the tests above, `nix/modules/wordpress/default.nix` (`reservedAccounts` for the `muelle-preview-<n>` names, by pattern or list) and `docs/src/explanation/host-contract.md` (users that stay free).
+- [ ] Document that all backup previews of an executor share one unprivileged user (so previews of mutually untrusting sites should not share an executor) in `docs/src/explanation/decisions/0003-executors-and-previews.md` and `docs/src/explanation/host-contract.md`, and capture a backlog item for one user per preview (`scripts/backlog new`): `muelle-preview-<n>` users, a step that starts as root with `CAP_SETUID` and `CAP_SETGID` and drops privileges, a user recorded by the daemon, `reservedAccounts`, VM test that one preview cannot read another's `db.sock` and files.
 - [ ] Add a comment on 033 (`scripts/backlog comment 033`): the backup preview vhosts send no security headers and strip the upstream CSP; this was the last bullet of 052, which this change closes.
 - [ ] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any. Ask before running the NixOS VM tests.
 
