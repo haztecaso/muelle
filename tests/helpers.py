@@ -63,7 +63,7 @@ def with_deploy(config: Config, site: str, **changes: Any) -> Config:
     return dataclasses.replace(config, sites=config.sites | {site: new})
 
 
-def make_config(tmp_path, mode="dump", prune="host", dests=("nas", "cloud")):
+def make_config(tmp_path, mode="dump", prune="host", dests=("nas", "cloud"), passphrase=False, ssh_key=False):
     return Config.from_json(
         {
             "domain": "m.test",
@@ -91,7 +91,7 @@ def make_config(tmp_path, mode="dump", prune="host", dests=("nas", "cloud")):
             },
             "backups": {
                 "destinations": {
-                    d: {"repo": f"r-{d}", "prune": prune, "passphrase": False, "ssh_key": False} for d in dests
+                    d: {"repo": f"r-{d}", "prune": prune, "passphrase": passphrase, "ssh_key": ssh_key} for d in dests
                 },
                 "retention": {"within": None, "daily": 7, "weekly": 0, "monthly": 0, "yearly": 0},
                 "stale_after_hours": 36,

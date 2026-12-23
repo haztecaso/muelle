@@ -139,7 +139,8 @@ def test_teardown_removes_branch_previews(config: Config, artifacts: FakeArtifac
     _, kept = run_deploy(config, artifacts, "preview", SHA2, make_zip({"index.html": "y"}), branch="feat/y")
     id = pending(config, protocol.teardown_payload(id="", site="demo", branch="feat/x", ts=0))
     assert worker.run(config, id, fetch=artifacts) == 0
-    assert status(config, id)["message"] == "teardown of feat/x done"
+    assert status(config, id)["message"] == "teardown done: 1 preview(s) removed"
+    assert "feat/x" not in json.dumps(status(config, id))
     remaining = [p.name for p in (config.base_dir / "demo").iterdir() if protocol.is_preview_slot(p.name)]
     assert remaining == [protocol.slot_for("demo", "preview", "feat/y", SHA2)]
     index = json.loads((config.state_dir / "index" / "index.json").read_text())

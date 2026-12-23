@@ -3,7 +3,7 @@ name = "baseline-specs"
 description = "Describe what muelle does today as 13 capability specs and the first project glossary, with a few small code fixes where code and specs diverge."
 created_at = "2026-12-17T02:10:54Z"
 backlog = [54, 61, 62, 63, 64, 65, 66, 67, 68]
-last_implementation_at = "2026-12-23T00:22:40Z"
+last_implementation_at = "2026-12-23T00:31:26Z"
 
 [created_by]
 tool = "Claude Code"
@@ -135,13 +135,13 @@ Each fix has its own backlog item and is resolved entirely: 061 (the Python half
 - `tests/unit/test_backup.py`: an unexpected error in a site's run leaves a failed record; `orphan` of a key that is not an orphan exits non-zero.
 - `tests/unit/test_client.py`: a bad GitHub response body does not fail the step; a bad numeric input and a transport failure give the client's own messages; an `ignored` abort is not reported as recorded.
 
-- [ ] Write the teardown status message in `src/muelle/worker.py`, update the two tests that pin the old text, and state in `deploy-protocol` that the public status holds no branch names (item 061).
-- [ ] Write the run record of `run_site` in `src/muelle/backup.py` for any exception, copying the existing `HelperError` branch, with its test (item 065).
-- [ ] Handle the errors of the client calls in `src/muelle/client.py` as the item lists, with tests (item 066).
-- [ ] Make `muelle-backup orphan` exit non-zero for a key that is not an orphan, with its test, and say so in `site-backups` (item 067).
-- [ ] Add three tests to `tests/unit/test_backup.py` that pin what `site-backups` promises: a failed prune leaves the destination successful with its `prune_error`; the lock is taken before maintenance mode is switched on (the lock joins the event log of the order test); `make_stores` sets `BORG_PASSCOMMAND` and `BORG_RSH` for a destination with a passphrase and a key, and not the unencrypted variable.
-- [ ] Delete the dead code `preview.quoted`, `preview.STATES`, `jobs.JobState`, `protocol.Action`, `inventory.path` and the duplicated `SERVE_TIMEOUT` of `previewd.py` (item 068).
-- [ ] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
+- [x] Write the teardown status message in `src/muelle/worker.py`, update the two tests that pin the old text, and state in `deploy-protocol` that the public status holds no branch names (item 061).
+- [x] Write the run record of `run_site` in `src/muelle/backup.py` for any exception, copying the existing `HelperError` branch, with its test (item 065).
+- [x] Handle the errors of the client calls in `src/muelle/client.py` as the item lists, with tests (item 066).
+- [x] Make `muelle-backup orphan` exit non-zero for a key that is not an orphan, with its test, and say so in `site-backups` (item 067).
+- [x] Add three tests to `tests/unit/test_backup.py` that pin what `site-backups` promises: a failed prune leaves the destination successful with its `prune_error`; the lock is taken before maintenance mode is switched on (the lock joins the event log of the order test); `make_stores` sets `BORG_PASSCOMMAND` and `BORG_RSH` for a destination with a passphrase and a key, and not the unencrypted variable.
+- [x] Delete the dead code `preview.quoted`, `preview.STATES`, `jobs.JobState`, `protocol.Action`, `inventory.path` and the duplicated `SERVE_TIMEOUT` of `previewd.py` (item 068).
+- [x] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
 
 ### Phase 7: small fixes in the module options
 
@@ -171,4 +171,4 @@ Resolves the items 054, 062, 063 and 064 entirely and the Nix half of 061.
 
 ## Next step
 
-Run `/openspec-apply-change` to review the next phase, phase 6 (small Python fixes).
+Run `/openspec-apply-change` to implement the next phase, phase 7 (small fixes in the module options).

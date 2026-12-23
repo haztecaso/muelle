@@ -1,4 +1,5 @@
 import hmac
+import http.client as http_client
 import json
 import threading
 import time
@@ -248,6 +249,63 @@ def test_notice_survives_unreachable_host(tmp_path: Path) -> None:
         raise OSError("connection refused")
 
     assert client.run(github_settings(tmp_path, MUELLE_ACTION="abort"), http=http) == 0
+
+
+@pytest.mark.parametrize("answer", [b"<html>", b"[1, 2]", b"null"])
+def test_a_github_answer_that_is_not_a_json_object_only_warns(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], answer: bytes
+) -> None:
+    class BadGitHub(FakeGitHubHttp):
+        def __call__(self, url: str, data: bytes | None = None, headers: dict[str, str] | None = None):
+            if url.endswith("/deployments"):
+                self.calls.append((url, None))
+                return 201, answer
+            return super().__call__(url, data, headers)
+
+    http = BadGitHub((200, b"{}"), [{"state": "success", "url": "https://u"}])
+    assert client.run(github_settings(tmp_path), http=http, sleep=lambda _s: None) == 0
+    assert "the answer is not a JSON object" in capsys.readouterr().out
+
+
+def test_an_http_protocol_error_from_github_only_warns(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    def http(url: str, data: bytes | None = None, headers: dict[str, str] | None = None):
+        if "/hooks/" in url:
+            return 200, b"{}"
+        if "/status/" in url:
+            return 200, b'{"state": "success"}'
+        raise http_client.IncompleteRead(b"par")
+
+    assert client.run(github_settings(tmp_path), http=http, sleep=lambda _s: None) == 0
+    assert "::warning::GitHub API deployments" in capsys.readouterr().out
+
+
+def test_an_http_protocol_error_from_the_host_is_a_transport_failure(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def http(*_a: Any, **_kw: Any) -> tuple[int, bytes]:
+        raise http_client.BadStatusLine("junk")
+
+    assert client.run(github_settings(tmp_path, MUELLE_ACTION="announce"), http=http) == 0
+    assert "muelle announce not recorded: cannot reach the host" in capsys.readouterr().out
+    assert client.run(github_settings(tmp_path, MUELLE_DEPLOYMENTS="false"), http=http) == 1
+    out = capsys.readouterr().out
+    assert "::error::cannot reach the host" in out and "rejected the request (0)" not in out
+
+
+@pytest.mark.parametrize("name", ["MUELLE_TIMEOUT", "MUELLE_POLL_INTERVAL"])
+def test_a_bad_number_is_the_clients_own_error(name: str) -> None:
+    with pytest.raises(ClientError, match=f"{name} must be a number: 'soon'"):
+        settings_from_env({**BASE_ENV, name: "soon"})
+
+
+def test_an_ignored_abort_is_not_reported_as_recorded(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    ignored = (200, b'{"id": "x", "state": "ignored", "url": ""}')
+    assert client.run(github_settings(tmp_path, MUELLE_ACTION="abort"), http=FakeGitHubHttp(ignored, [])) == 0
+    out = capsys.readouterr().out
+    assert "muelle: abort ignored" in out and "recorded" not in out
+    recorded = (200, b'{"id": "x", "state": "queued", "url": ""}')
+    assert client.run(github_settings(tmp_path, MUELLE_ACTION="abort"), http=FakeGitHubHttp(recorded, [])) == 0
+    assert "muelle: abort recorded" in capsys.readouterr().out
 
 
 # End to end over real HTTP: client -> fake host (HMAC check like webhook,

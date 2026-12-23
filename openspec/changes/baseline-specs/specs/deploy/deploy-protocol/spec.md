@@ -231,12 +231,17 @@ The system SHALL refuse a request body larger than 64 KiB, and SHALL limit the r
 - **THEN** the web server refuses the excess
 
 ### Requirement: Status endpoint
-The system SHALL serve the status of a job at `GET /status/<id>` as JSON with `id`, `state` (`queued`, `in_progress`, `success` or `failure`), `message`, `url` and `updated`, without caching and without the secret, and SHALL serve it only for ids of letters, digits and `-`.
+The system SHALL serve the status of a job at `GET /status/<id>` as JSON with `id`, `state` (`queued`, `in_progress`, `success` or `failure`), `message`, `url` and `updated`, without caching and without the secret, and SHALL serve it only for ids of letters, digits and `-`. The status is public, so it names no branch: the message of a teardown says how many previews it removed.
 
 #### Scenario: Following a deploy
 - **GIVEN** a deploy was accepted
 - **WHEN** its status is read repeatedly
 - **THEN** it goes from `queued` through `in_progress` to `success` or `failure`, with a message at each step
+
+#### Scenario: Teardown
+- **GIVEN** a teardown of branch `feat/x` that removed one preview
+- **WHEN** its status is read
+- **THEN** the message is `teardown done: 1 preview(s) removed` and the branch name appears nowhere in it
 
 #### Scenario: Unknown id
 - **GIVEN** no job has the id

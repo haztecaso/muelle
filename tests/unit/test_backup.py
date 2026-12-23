@@ -48,20 +48,25 @@ def test_locks_are_exclusive_and_released(tmp_path):
 
 
 class FakeStore:
-    def __init__(self, events, name, fail=False):
+    def __init__(self, events, name, fail=False, fail_prune=False, create_error=None):
         self.events, self.name, self.fail = events, name, fail
+        self.fail_prune, self.create_error = fail_prune, create_error
 
     def create(self, name, paths, excludes):
         self.events.append(f"create:{self.name}")
+        if self.create_error:
+            raise self.create_error
         if self.fail:
             raise BorgError("boom")
         return {"archive": {"name": name}}
 
     def prune(self, glob, retention):
         self.events.append(f"prune:{self.name}")
+        if self.fail_prune:
+            raise BorgError("prune boom")
 
 
-def run_with(config, events, active=False, fail_dump=False, fail_dest=()):
+def run_with(config, events, active=False, fail_dump=False, fail_dest=(), fail_prune=(), create_error=None):
     def request(site, action, params=None):
         events.append(f"{action}:{(params or {}).get('state', '')}")
         if action == "maintenance" and (params or {})["state"] == "status":
@@ -70,7 +75,10 @@ def run_with(config, events, active=False, fail_dump=False, fail_dest=()):
             raise HelperError("dump failed")
         return {}
 
-    stores: dict[str, Any] = {d: FakeStore(events, d, fail=d in fail_dest) for d in config.backups.destinations}
+    stores: dict[str, Any] = {
+        d: FakeStore(events, d, fail=d in fail_dest, fail_prune=d in fail_prune, create_error=create_error)
+        for d in config.backups.destinations
+    }
     return backup.run_site(config, "shop", stores, request=request, now=lambda: datetime(2026, 12, 10, tzinfo=UTC))
 
 
@@ -125,6 +133,60 @@ def test_one_failing_destination_does_not_stop_the_other(tmp_path):
     assert result["destinations"]["nas"]["ok"] is False and result["destinations"]["cloud"]["ok"] is True
 
 
+def test_a_failed_prune_does_not_fail_the_backup(tmp_path):
+    result = run_with(make_config(tmp_path), [], fail_prune=("nas",))
+    nas = result["destinations"]["nas"]
+    assert result["ok"] is True and nas["ok"] is True
+    assert nas["prune_error"] == "prune boom" and "pruned" not in nas
+
+
+def test_the_lock_is_taken_before_maintenance_mode(tmp_path, monkeypatch):
+    ev: list[str] = []
+    real = backup.locked
+
+    @backup.contextmanager
+    def logged(state_dir, names):
+        ev.append("lock")
+        with real(state_dir, names):
+            yield
+        ev.append("unlock")
+
+    monkeypatch.setattr(backup, "locked", logged)
+    run_with(make_config(tmp_path), ev)
+    assert ev[0] == "lock" and ev[1] == "maintenance:status" and ev[-1] == "unlock"
+    assert ev.index("lock") < ev.index("maintenance:on") < ev.index("unlock")
+
+
+def test_an_unexpected_error_leaves_a_failed_record_and_releases_the_site(tmp_path):
+    ev: list[str] = []
+    cfg = make_config(tmp_path, mode="full")
+    result = run_with(cfg, ev, create_error=json.JSONDecodeError("bad output", "", 0))
+    assert result["ok"] is False and "JSONDecodeError" in result["error"]
+    assert ev[-2:] == ["maintenance:off", "cleanup:"]
+    saved = json.loads((tmp_path / "state" / "backups" / "shop.run.json").read_text())
+    assert saved["ok"] is False and saved["error"] == result["error"] and "finished" in saved
+
+
+def test_run_exits_1_and_records_when_a_site_fails_unexpectedly(tmp_path, monkeypatch, capsys):
+    from muelle import backup_inventory
+
+    cfg = make_config(tmp_path, dests=("nas",))
+    ev: list[str] = []
+    real = backup.run_site
+
+    def request(site, action, params=None):
+        ev.append(action)
+        return {"active": False} if action == "maintenance" else {}
+
+    store = FakeStore(ev, "nas", create_error=ValueError("not json"))
+    monkeypatch.setattr(backup, "run_site", lambda c, n, s: real(c, n, s, request=request))
+    monkeypatch.setattr(backup_inventory, "refresh", lambda *a, **k: {})
+    monkeypatch.setattr(backup_inventory, "refresh_repositories", lambda *a, **k: False)
+    assert backup.run(cfg, cast("Any", {"nas": store})) == 1
+    assert "shop: FAILED" in capsys.readouterr().err
+    assert json.loads((tmp_path / "state" / "backups" / "shop.run.json").read_text())["ok"] is False
+
+
 def test_external_prune_destinations_are_not_pruned(tmp_path):
     ev = []
     run_with(make_config(tmp_path, prune="external"), ev)
@@ -143,6 +205,17 @@ def test_make_stores_environment(tmp_path):
     (store,) = backup.make_stores(cfg, tmp_path / "cred").values()
     assert isinstance(store, BorgStore)
     assert store.env == {"BORG_UNKNOWN_UNENCRYPTED_REPO_ACCESS_IS_OK": "yes"}
+
+
+def test_make_stores_with_a_passphrase_and_a_key(tmp_path):
+    cfg = make_config(tmp_path, dests=("nas",), passphrase=True, ssh_key=True)
+    cred = tmp_path / "cred"
+    (store,) = backup.make_stores(cfg, cred).values()
+    assert isinstance(store, BorgStore)
+    assert store.env == {
+        "BORG_PASSCOMMAND": f"cat {cred}/pass-nas",
+        "BORG_RSH": f"ssh -i {cred}/key-nas -o IdentitiesOnly=yes -o BatchMode=yes",
+    }
 
 
 class CompactStore:
@@ -220,7 +293,8 @@ def test_delete_orphan_only_deletes_reported_orphans(tmp_path):
     cfg = make_config(tmp_path, dests=("nas",))
     nas = OrphanStore(["wordpress_old_20261201T000000Z", "wordpress_shop_20261201T000000Z"])
     stores: dict[str, Any] = {"nas": nas}
-    assert backup.delete_orphan(cfg, stores, "wordpress_shop") == 0  # configured site: refused
+    assert backup.delete_orphan(cfg, stores, "wordpress_shop") == 1  # configured site: refused
+    assert backup.delete_orphan(cfg, stores, "wordpress_nothing") == 1  # matches nothing: refused
     assert nas.events == []
     assert backup.delete_orphan(cfg, stores, "wordpress_old") == 0
     assert nas.events == ["delete:wordpress_old_[0-9][", "compact"]

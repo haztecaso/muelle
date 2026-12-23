@@ -243,7 +243,7 @@ The system SHALL delete the archives of one orphan, named `<kind>_<site>`, in ev
 #### Scenario: A configured site
 - **GIVEN** `wordpress_site-b` belongs to a backed-up site
 - **WHEN** the unit is started for it
-- **THEN** it reports that there are no orphan archives and deletes nothing
+- **THEN** it reports that there are no orphan archives, deletes nothing and fails with exit status 1
 
 #### Scenario: External destination
 - **GIVEN** a destination marked `external`

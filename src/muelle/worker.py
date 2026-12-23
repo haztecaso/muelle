@@ -159,6 +159,11 @@ def teardown(config: Config, site: str, branch: str) -> int:
     return removed
 
 
+def teardown_message(removed: int) -> str:
+    """The public status of a teardown: how many previews went, never the branch."""
+    return f"teardown done: {removed} preview(s) removed"
+
+
 def refresh_index(config: Config, settled: index.Settled | None = None) -> None:
     """Best effort: a listing that fails to render must not fail the job."""
     try:
@@ -179,8 +184,8 @@ def process(config: Config, job: Job, fetch: Downloader = download) -> None:
                 url = deploy(config, job, state, fetch)
                 message = f"deployed {job.sha}"
             case "teardown":
-                teardown(config, job.site, job.branch)
-                url, message = "", f"teardown of {job.branch} done"
+                removed = teardown(config, job.site, job.branch)
+                url, message = "", teardown_message(removed)
             case action:
                 raise DeployError(f"invalid action '{action}'")
         # the listing first: a client that sees `success` finds the result in it

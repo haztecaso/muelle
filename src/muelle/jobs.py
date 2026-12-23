@@ -14,11 +14,9 @@ import json
 import os
 import re
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from .state import utc_now, write_json_atomic
-
-type JobState = Literal["queued", "running", "succeeded", "failed"]
 
 ID = re.compile(r"[a-z0-9][a-z0-9-]{7,63}")
 

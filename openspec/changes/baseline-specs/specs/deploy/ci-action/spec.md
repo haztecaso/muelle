@@ -12,6 +12,11 @@ The system SHALL require the endpoint, the site and the secret, and SHALL fail t
 - **WHEN** it runs
 - **THEN** it fails with an error saying the secret is required and sends nothing
 
+#### Scenario: Timeout that is not a number
+- **GIVEN** `timeout-seconds: soon`
+- **WHEN** the step runs
+- **THEN** it fails with an error saying the timeout must be a number and sends nothing
+
 ### Requirement: Action choice
 The system SHALL perform `deploy` when the `action` input is empty or `deploy`, perform `teardown`, `announce` or `abort` when asked, and SHALL fail with "invalid action" for any other value.
 
@@ -132,6 +137,11 @@ The system SHALL end the step with an error annotation and a failing exit when t
 - **WHEN** the step has sent its request
 - **THEN** it prints "muelle rejected the request" with the status code and reason and fails
 
+#### Scenario: Host unreachable
+- **GIVEN** the host cannot be reached or breaks the HTTP exchange
+- **WHEN** a deploy or teardown step runs
+- **THEN** it prints an error that says the host cannot be reached, with the cause, and fails
+
 #### Scenario: Failed job
 - **GIVEN** the job ends with status `failure`
 - **WHEN** the step sees it
@@ -174,11 +184,16 @@ The system SHALL, for a deploy and unless `deployments` is `false`, create a Git
 - **THEN** the deployment is marked failure
 
 ### Requirement: GitHub Deployment reporting is best effort
-The system SHALL only warn, and keep going, when a call to the GitHub API for deployments fails with a network error or an HTTP error status.
+The system SHALL only warn, and keep going, when a call to the GitHub API for deployments fails with a network error, an HTTP error status or an answer that is not a JSON object.
 
 #### Scenario: GitHub API error
 - **GIVEN** the GitHub API answers an error status
 - **WHEN** the step runs
+- **THEN** it prints a warning and the deploy still proceeds
+
+#### Scenario: GitHub answers something that is not a JSON object
+- **GIVEN** the GitHub API answers with a body that is not a JSON object, or breaks the HTTP exchange
+- **WHEN** the step reports the deployment
 - **THEN** it prints a warning and the deploy still proceeds
 
 ### Requirement: Announce and abort do not wait
@@ -193,6 +208,11 @@ The system SHALL send an announce or abort without waiting for any job, and SHAL
 - **GIVEN** the host cannot be reached
 - **WHEN** an abort step runs
 - **THEN** it prints a warning "muelle abort not recorded" and the step succeeds
+
+#### Scenario: Abort that matches no announce
+- **GIVEN** the host answers that the abort is `ignored`
+- **WHEN** an abort step runs
+- **THEN** it prints "muelle: abort ignored" and not "recorded", and the step succeeds
 
 #### Scenario: Rejected announce
 - **GIVEN** the secret is wrong
