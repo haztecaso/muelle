@@ -474,23 +474,97 @@ def _derived(item: Item, plans: list[Plan]) -> str:
     return item.state
 
 
-def cmd_list(args: argparse.Namespace) -> int:
-    loaded = load()
-    if loaded.errors:
-        return _report(loaded.errors, []) or 1
-    rows = []
-    for item in loaded.items:
+def _record(item: Item, plans: list[Plan]) -> dict[str, Any]:
+    """An item as plain data, for `--json`: its frontmatter plus the derived status and the path."""
+    meta = item.meta
+    return {
+        "id": item.id,
+        "state": item.state,
+        "status": _derived(item, plans),
+        "type": meta.type,
+        "origin": meta.origin,
+        "title": meta.title,
+        "created": meta.created.isoformat(),
+        "blocked_by": meta.blocked_by,
+        "labels": meta.labels,
+        "github": meta.github,
+        "prs": meta.prs,
+        "closed": meta.closed,
+        "closed_at": meta.closed_at.isoformat() if meta.closed_at else None,
+        "path": str(item.rel),
+    }
+
+
+def _dump_json(data: Any) -> None:
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def _selected(loaded: Loaded, args: argparse.Namespace) -> list[Item]:
+    """Items that pass the --state, --type and --all filters of `list` and `search`, by number."""
+    items = []
+    for item in sorted(loaded.items, key=lambda i: i.id):
         if args.state and item.state != args.state:
             continue
         if item.state == "closed" and not (args.all or args.state == "closed"):
             continue
         if args.type and item.meta.type != args.type:
             continue
-        rows.append((item.id, _derived(item, loaded.plans), item.meta.type, item.meta.title, item.meta.blocked_by))
-    for item_id, state, kind, title, blocked in sorted(rows):
+        items.append(item)
+    return items
+
+
+def _print_rows(items: list[Item], plans: list[Plan], snippets: dict[int, str] | None = None) -> None:
+    for item in items:
+        blocked = item.meta.blocked_by
         suffix = f"  (blocked by {', '.join(num(b) for b in blocked)})" if blocked else ""
-        print(f"{num(item_id)}  {state:<16} {kind:<11} {title}{suffix}")
-    if not rows:
+        print(f"{num(item.id)}  {_derived(item, plans):<16} {item.meta.type:<11} {item.meta.title}{suffix}")
+        if snippets and item.id in snippets:
+            print(f"     {snippets[item.id]}")
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    loaded = load()
+    if loaded.errors:
+        return _report(loaded.errors, []) or 1
+    items = _selected(loaded, args)
+    if args.json:
+        _dump_json([_record(item, loaded.plans) for item in items])
+    elif items:
+        _print_rows(items, loaded.plans)
+    else:
+        print("no items")
+    return 0
+
+
+def _snippet(item: Item, terms: list[str]) -> str:
+    """The first line of the item's text (title excluded) that has one of the terms, shortened."""
+    text = item.body + "\n" + "\n".join(c.text for c in item.comments)
+    for line in text.split("\n"):
+        if any(term in line.lower() for term in terms):
+            line = line.strip()
+            return line if len(line) <= 100 else line[:99] + "…"
+    return ""
+
+
+def cmd_search(args: argparse.Namespace) -> int:
+    """Case-insensitive text search: every word must appear in the title, body or comments."""
+    loaded = load()
+    if loaded.errors:
+        return _report(loaded.errors, []) or 1
+    terms = [t.lower() for t in args.query]
+    hits: list[tuple[bool, Item]] = []
+    for item in _selected(loaded, args):
+        title = item.meta.title.lower()
+        text = title + "\n" + item.body.lower() + "\n" + "\n".join(c.text.lower() for c in item.comments)
+        if all(t in text for t in terms):
+            hits.append((all(t in title for t in terms), item))
+    hits.sort(key=lambda h: (not h[0], h[1].id))  # whole query in the title first
+    items = [item for _, item in hits]
+    if args.json:
+        _dump_json([_record(item, loaded.plans) | {"match": _snippet(item, terms)} for item in items])
+    elif items:
+        _print_rows(items, loaded.plans, {item.id: s for item in items if (s := _snippet(item, terms))})
+    else:
         print("no items")
     return 0
 
@@ -498,12 +572,24 @@ def cmd_list(args: argparse.Namespace) -> int:
 def cmd_show(args: argparse.Namespace) -> int:
     loaded = load()
     item = find_item(loaded, args.id)
+    by_id = loaded.by_id()
+    linked_from = sorted(other.id for other in loaded.items if item.id in other.links)
+    if args.json:
+        description, comments = split_comments(item.body)
+        _dump_json(
+            _record(item, loaded.plans)
+            | {
+                "body": description.strip(),
+                "comments": [{"at": c.at.strftime("%Y-%m-%dT%H:%M:%SZ"), "text": c.text} for c in comments],
+                "links_to": sorted(item.links),
+                "linked_from": linked_from,
+            }
+        )
+        return 0
     print(f"# {item.rel}\n")
     print(item.path.read_text())
-    linked_from = sorted(other.id for other in loaded.items if item.id in other.links)
     if item.links or linked_from:
         print("\n---")
-        by_id = loaded.by_id()
         for label, ids in (("links to", sorted(item.links)), ("linked from", linked_from)):
             if ids:
                 print(
@@ -786,10 +872,23 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--state", choices=STATES)
     p.add_argument("--type", choices=TYPES)
     p.add_argument("--all", action="store_true")
+    p.add_argument("--json", action="store_true", help="print a JSON array instead of the table")
     p.set_defaults(func=cmd_list)
+
+    p = sub.add_parser(
+        "search",
+        help="find items whose title, body or comments contain every word (case-insensitive); title matches first",
+    )
+    p.add_argument("query", nargs="+", metavar="WORD")
+    p.add_argument("--state", choices=STATES)
+    p.add_argument("--type", choices=TYPES)
+    p.add_argument("--all", action="store_true", help="include closed items")
+    p.add_argument("--json", action="store_true", help="print a JSON array, each item with its `match` line")
+    p.set_defaults(func=cmd_search)
 
     p = sub.add_parser("show", help="print an item")
     p.add_argument("id")
+    p.add_argument("--json", action="store_true", help="print the item as JSON: metadata, body, comments, links")
     p.set_defaults(func=cmd_show)
 
     p = sub.add_parser("comment", help="add a timestamped comment to an item (--body, `-` for stdin, or an editor)")

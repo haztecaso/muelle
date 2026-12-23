@@ -23,6 +23,9 @@ issues. Manage it with `scripts/backlog` (`--help` for the commands).
 - `scripts/backlog new` with no options opens `$EDITOR` on a template (`backlog/new.md`),
   validates it when you close the editor and saves it, named after its title; with `--title` it is
   non-interactive (this is what agents use).
+- `scripts/backlog search WORD...` finds items whose title, body or comments contain every word
+  (case-insensitive, title matches first; `--all` includes closed ones). `list`, `search` and `show` take
+  `--json` for machine-readable output (agents should prefer it).
 - Edit items freely; `scripts/backlog check` validates them and runs on commit.
 
 ```markdown
