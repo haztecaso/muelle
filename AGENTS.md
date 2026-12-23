@@ -13,9 +13,12 @@ in English. The Python package has no runtime dependencies (stdlib only).
   alter it, written with the `muelle-spec-plan` schema (glossary, specs, one
   plan). The project rules live in `openspec/config.yaml`, which the OpenSpec
   skills read; they are not repeated here. `GLOSSARY.md` is the project language.
-- The usual path is explore, propose, apply, land, archive, but it is a
+- The usual path is explore, propose, apply, archive, land, but it is a
   guide: backlog items can be captured before, during or after an exploration,
-  and a change may start from an exploration with no item.
+  and a change may start from an exploration with no item. Archive on the
+  branch, before `scripts/land`: the merge then brings the code, the promoted
+  specs and the closed backlog items to `main` at once, and the checks of
+  `land` run on that final tree.
 - Work on a branch per change and merge it with `scripts/land` (a merge
   commit). Production is a version tag: only the maintainer runs
   `scripts/release`.
