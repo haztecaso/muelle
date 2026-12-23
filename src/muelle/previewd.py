@@ -39,7 +39,6 @@ from .sites import ActionError
 
 MAX_REQUEST = 16 * 1024
 SERVE_TIMEOUT = 20.0
-SERVE_TIMEOUT = 20.0
 START_TIMEOUT = 600
 STORE_USER = "muelle-backup"
 CLIENT_TIMEOUT = START_TIMEOUT + 60
@@ -187,6 +186,7 @@ class Previewd:
 
     def down(self, label: object) -> dict[str, Any]:
         layout = self._layout(label)
+        existed = layout.record.exists() or layout.scratch.exists() or layout.run.exists()
         # one call, so that it waits for every unit: the directories go only after they stopped
         self.host.systemctl("stop", *layout.units, layout.target, timeout=120)
         # a preview that failed to start leaves its units failed: nothing of it should remain
@@ -207,7 +207,7 @@ class Previewd:
         shutil.rmtree(layout.scratch, ignore_errors=True)
         shutil.rmtree(layout.run, ignore_errors=True)
         layout.record.unlink(missing_ok=True)
-        return {"label": layout.label, "stopped": True}
+        return {"label": layout.label, "stopped": existed}
 
     def extend(self, label: object, seconds: object) -> dict[str, Any]:
         layout = self._layout(label)
@@ -248,7 +248,7 @@ class Previewd:
 def _params_json(params: Params) -> dict[str, Any]:
     return {
         "site": params.site, "archive": params.archive, "destination": params.destination,
-        "root": str(params.root), "spool": str(params.spool), "public_host": params.public_host,
+        "root": str(params.root), "dump_dir": str(params.dump_dir), "public_host": params.public_host,
         "origin_host": params.origin_host,
     }  # fmt: skip
 

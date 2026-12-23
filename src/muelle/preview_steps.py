@@ -98,7 +98,7 @@ def db(layout: Layout) -> None:
 def import_dump(cfg: PreviewConfig, layout: Layout, params: dict[str, str]) -> None:
     """Creates the database wp-config.php names and loads the archive's dump into it."""
     name = preview.db_name((layout.merged / "wp-config.php").read_text())
-    dump = layout.mnt / preview.archive_path(Path(params["spool"])) / "db.sql"
+    dump = layout.mnt / preview.archive_path(Path(params["dump_dir"])) / "db.sql"
     _wait("the database socket", layout.db_socket.exists, 60)
     client = [str(cfg.mariadb / "bin/mariadb"), "--no-defaults", f"--socket={layout.db_socket}"]
     subprocess.run([*client, "-e", f"CREATE DATABASE `{name}` CHARACTER SET utf8mb4"], check=True)
@@ -125,7 +125,7 @@ def _params(raw: dict[str, str], cfg: PreviewConfig) -> preview.Params:
     return preview.Params.validate(
         {
             "site": raw["site"], "archive": raw["archive"], "destination": raw["destination"], "root": raw["root"],
-            "spool": raw["spool"], "public_host": raw["public_host"], "origin_host": raw["origin_host"],
+            "dump_dir": raw["dump_dir"], "public_host": raw["public_host"], "origin_host": raw["origin_host"],
             "ttl": preview.MIN_TTL,
         },
         cfg,

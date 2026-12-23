@@ -80,7 +80,8 @@ def test_teardown_is_recorded(config: Config) -> None:
     assert (config.base_dir / "demo" / "bbbbbbbb").exists()
     [status] = host_statuses(config)
     assert status["state"] == "success"
-    assert status["message"] == "teardown of feat/x done"
+    assert status["message"] == "teardown done: 1 preview(s) removed"
+    assert "feat/x" not in json.dumps(status)
     assert "removed 1 preview" in config.state.log_path(status["id"]).read_text()
     assert "feat/x" not in (config.state_dir / "index" / "index.json").read_text()
 

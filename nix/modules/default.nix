@@ -71,7 +71,7 @@ in
     stateDir = mkOption {
       type = types.str;
       default = "/var/lib/muelle";
-      description = "Status and job files, spool, logs and locks.";
+      description = "Status and job files, pending payloads, logs and locks.";
     };
   };
 }

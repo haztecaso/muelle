@@ -144,7 +144,7 @@ restarted`) but never a running preview.
 
 - The agent runs a fixed list of actions (`preview.start`, `stop`, `extend`,
   `list`); a request cannot name a command, a path outside the site's `root` and
-  `spool`, or a destination the host does not have.
+  `dump_dir`, or a destination the host does not have.
 - The previews of one executor run as the same user: they are isolated from the
   host, not from each other.
 - An executor that runs previews holds the secrets of the backup repositories.

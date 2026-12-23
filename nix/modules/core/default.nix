@@ -84,7 +84,7 @@ in
     systemd.tmpfiles.rules = [
       "d ${cfg.stateDir} 0755 muelle muelle -"
       "d ${cfg.stateDir}/status 0755 muelle muelle 30d"
-      "d ${cfg.stateDir}/spool 0700 muelle muelle -"
+      "d ${cfg.stateDir}/pending 0700 muelle muelle 1d"
       "d ${cfg.stateDir}/log 0750 muelle muelle 30d"
       "d ${cfg.stateDir}/jobs 0750 muelle muelle 30d"
       "d ${cfg.stateDir}/locks 0750 muelle muelle -"

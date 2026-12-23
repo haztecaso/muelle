@@ -133,31 +133,45 @@ class _Tee:
             s.flush()
 
 
+class HostJob:
+    """What a host action reports once it succeeds: `message` is the public status (default `<public> done`)."""
+
+    def __init__(self, message: str) -> None:
+        self.message = message
+
+
 @contextmanager
-def host_job(config: Config, description: str, out: IO[str], **job: str) -> Generator[str]:
-    """Records a host action like a hook request: job and status files, log, then the listing."""
+def host_job(
+    config: Config, description: str, out: IO[str], public: str | None = None, **job: str
+) -> Generator[HostJob]:
+    """Records a host action like a hook request: job and status files, log, then the listing.
+
+    DESCRIPTION goes to the log; PUBLIC (default: the same) to the status file, which /status/
+    serves, so it must not name a branch."""
+    public = public or description
+    result = HostJob(f"{public} done")
     id = f"host-{int(time.time())}-{secrets.token_hex(4)}"
     state = config.state
     state.write_job(id, **job)
-    state.write_status(id, "in_progress", description)
+    state.write_status(id, "in_progress", public)
     # same mode as the worker's logs
     fd = os.open(state.log_path(id), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o640)
     with os.fdopen(fd, "a") as log, redirect_stdout(_Tee(out, log)):
         worker.log(f"[{utc_now()}] {description} (host)")
         try:
-            yield id
+            yield result
             index.write(config)
         except BaseException as e:
             worker.log(f"failed: {e!r}")
-            state.write_status(id, "failure", f"failed: {description}")
+            state.write_status(id, "failure", f"failed: {public}")
             raise
-    state.write_status(id, "success", f"{description} done")
+    state.write_status(id, "success", result.message)
 
 
 def teardown(config: Config, site: str, branch: str, out: IO[str]) -> None:
     job = {"site": site, "action": "teardown", "env": "preview", "branch": branch}
-    with host_job(config, f"teardown of {branch}", out, **job), config.state.lock(site):
-        worker.teardown(config, site, branch)
+    with host_job(config, f"teardown of {branch}", out, public="teardown", **job) as done, config.state.lock(site):
+        done.message = worker.teardown_message(worker.teardown(config, site, branch))
 
 
 def rm(config: Config, site: str, slot: str, out: IO[str]) -> None:

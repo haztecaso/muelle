@@ -88,7 +88,7 @@ def raw(site: str = "blog", stamp: str = "20261211T043730Z", **over: Any) -> dic
     label = preview.label_for(site, f"wordpress_{site}_{stamp}")
     return {
         "site": site, "archive": f"wordpress_{site}_{stamp}", "destination": "nas", "root": f"/var/www/{site}",
-        "spool": f"/var/lib/muelle-backup-spool/{site}", "public_host": f"{label}.muelle.test",
+        "dump_dir": f"/var/lib/muelle-backup-dumps/{site}", "public_host": f"{label}.muelle.test",
         "origin_host": f"{site}.test", "ttl": 3600,
     } | over  # fmt: skip
 
@@ -176,6 +176,10 @@ def test_down_removes_what_up_created(daemon: Previewd, host: FakeHost, cfg: Pre
     assert daemon.down(layout.label) == {"label": layout.label, "stopped": True}
     assert not layout.scratch.exists() and not layout.run.exists() and not layout.record.exists()
     assert daemon.listing() == {"previews": []}
+
+
+def test_down_of_a_label_with_nothing_to_remove_says_it_stopped_nothing(daemon: Previewd) -> None:
+    assert daemon.down("blog-deba29") == {"label": "blog-deba29", "stopped": False}
 
 
 def test_down_never_deletes_through_a_mount(daemon: Previewd, host: FakeHost, cfg: PreviewConfig) -> None:

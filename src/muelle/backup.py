@@ -3,7 +3,7 @@
 `muelle-backup run [site]` (muelle-backup.service, daily; `muelle-backup@<site>.service` for one site)
 walks the sites in series. A failure of one site or destination is recorded and
 the run goes on. Per site: the helper (as the site's user) switches maintenance
-mode and dumps the database into the site's spool; `BackupStore.create` archives
+mode and dumps the database into the site's dump directory; `BackupStore.create` archives
 the site's root and the dump; host-side destinations are pruned (the site's
 archives only); the result is written to `<stateDir>/backups/<site>.run.json`.
 At the end of a run a pruned destination is compacted if `compactEveryDays`
@@ -125,7 +125,7 @@ def run_site(
         raise BackupError(f"site {name} has no backup")
     mode = site.backup.maintenance_mode
     archive = archive_name(site, now())
-    paths = [site.root, site.backup.spool / "db.sql"]
+    paths = [site.root, site.backup.dump_dir / "db.sql"]
     excludes = exclude_patterns(site.root, site.backup.excludes)
     result: dict[str, Any] = {"site": name, "kind": site.kind, "started": utc_now(), "destinations": {}, "error": None}
     switched_on = False
@@ -144,13 +144,16 @@ def run_site(
                 result["destinations"][dest] = _archive(config.backups, site, dest, store, archive, paths, excludes)
         except helper.HelperError as e:
             result["error"] = str(e)
+        except Exception as e:  # a failed run must leave its record, whatever went wrong
+            traceback.print_exc()
+            result["error"] = f"unexpected {type(e).__name__}: {e}"
         finally:
             if switched_on:
                 try:
                     request(site, "maintenance", {"state": "off"})
-                except helper.HelperError as e:
+                except Exception as e:
                     result["error"] = f"{result['error'] or ''} maintenance mode may still be ON: {e}".strip()
-            with suppress(helper.HelperError):
+            with suppress(Exception):
                 request(site, "cleanup")
     result["ok"] = result["error"] is None and all(d["ok"] for d in result["destinations"].values())
     result["finished"] = utc_now()
@@ -255,13 +258,14 @@ def delete_orphan(config: Config, stores: Mapping[str, BackupStore], key: str) -
     Only what `backup_inventory.orphans` reports can go: a configured site, or a
     name that matches nothing, is refused. Destinations with `prune = "external"`
     are left alone (their key is not meant to delete); the exit status is 1 if
-    any destination failed."""
+    any destination failed or KEY is an orphan in none of them."""
     from . import backup_inventory
 
     if config.backups is None:
         raise BackupError("no backup destinations configured")
     host = {d: s for d, s in stores.items() if config.backups.destinations[d].prune == "host"}
     failed = 0
+    deleted = 0
     with locked(config.state_dir, host):
         for dest, store in host.items():
             try:
@@ -270,6 +274,7 @@ def delete_orphan(config: Config, stores: Mapping[str, BackupStore], key: str) -
                     print(f"muelle-backup: {dest}: no orphan archives for {key}", file=sys.stderr)
                     continue
                 store.delete(backup_inventory.orphan_glob(key))
+                deleted += 1
                 store.compact()
                 _record_compact(config, dest, _now())
                 print(f"muelle-backup: {dest}: deleted {len(found[key])} archives of {key}", file=sys.stderr)
@@ -278,6 +283,9 @@ def delete_orphan(config: Config, stores: Mapping[str, BackupStore], key: str) -
                 failed += 1
     for dest in set(stores) - set(host):
         print(f"muelle-backup: {dest}: prune is external, not touched", file=sys.stderr)
+    if host and not deleted and not failed:
+        print(f"muelle-backup: {key} is not an orphan in any destination: nothing deleted", file=sys.stderr)
+        failed = 1
     try:
         backup_inventory.refresh_all(config, stores)
     except Exception:

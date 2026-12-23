@@ -16,7 +16,6 @@ PROTOCOL = 1
 SIGNATURE_HEADER = "X-Muelle-Signature"
 
 type Env = Literal["prod", "next", "preview"]
-type Action = Literal["deploy", "teardown", "announce", "abort"]
 ENVS: tuple[Env, ...] = ("prod", "next", "preview")
 
 

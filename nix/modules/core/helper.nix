@@ -84,7 +84,7 @@ in
           CPUQuota = hcfg.cpuQuota;
           UMask = "0077";
           # read-only except what the kind asks for (e.g. backups: the site root, for
-          # maintenance mode, and its spool)
+          # maintenance mode, and its dump directory)
           ProtectSystem = "strict";
           ReadWritePaths = e.helper.writePaths;
           ProtectHome = true;

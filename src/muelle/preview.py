@@ -24,7 +24,6 @@ of ADR 0002: what is left of it is computed when read (`remaining`).
 import hashlib
 import json
 import re
-import shlex
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -40,7 +39,6 @@ LABEL_HASH = 6  # hex digits: short, and a collision (1 in 16 million per pair) 
 LABEL = re.compile(rf"{NAME}-[0-9a-f]{{{LABEL_HASH}}}")
 HOST = re.compile(r"[a-z0-9]+(?:[.-][a-z0-9]+)*")
 MIN_TTL = 60
-STATES = ("starting", "ready")
 
 
 def label_for(site: str, archive: str) -> str:
@@ -74,7 +72,7 @@ class Params:
     archive: str
     destination: str
     root: Path
-    spool: Path
+    dump_dir: Path
     public_host: str
     origin_host: str
     ttl: int
@@ -85,7 +83,7 @@ class Params:
 
     @classmethod
     def validate(cls, raw: dict[str, Any], config: PreviewConfig, destinations: set[str]) -> Params:
-        keys = {"site", "archive", "destination", "root", "spool", "public_host", "origin_host", "ttl"}
+        keys = {"site", "archive", "destination", "root", "dump_dir", "public_host", "origin_host", "ttl"}
         if raw.keys() != keys:
             raise ActionError(f"params must be exactly {sorted(keys)}")
         site, archive, destination = raw["site"], raw["archive"], raw["destination"]
@@ -104,7 +102,7 @@ class Params:
             raise ActionError("origin_host is not a host name")
         return cls(
             site=site, archive=archive, destination=destination,
-            root=_abs(raw["root"], "root"), spool=_abs(raw["spool"], "spool"),
+            root=_abs(raw["root"], "root"), dump_dir=_abs(raw["dump_dir"], "dump_dir"),
             public_host=public_host, origin_host=origin_host, ttl=ttl,
         )  # fmt: skip
 
@@ -366,10 +364,6 @@ def mariadbd_command(layout: Layout) -> list[str]:
         "--skip-networking", "--skip-grant-tables", f"--socket={layout.db_socket}",
         "--innodb-buffer-pool-size=64M", "--character-set-server=utf8mb4",
     ]  # fmt: skip
-
-
-def quoted(cmd: list[str]) -> str:
-    return " ".join(shlex.quote(c) for c in cmd)
 
 
 def now() -> datetime:

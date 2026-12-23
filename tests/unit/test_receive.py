@@ -76,6 +76,8 @@ def test_valid_teardown(config: Config) -> None:
         ({"artifact_url": "https://api.github.com/repos/owner/other/x"}, "artifact_url not allowed"),
         ({"artifact_url": "https://api.github.com/repos/owner/demo/a b"}, "invalid artifact_url"),
         ({"artifact_url": "https://api.github.com/repos/owner/demo/../other/x"}, "invalid artifact_url"),
+        ({"artifact_url": "https://api.github.com/repos/owner/demo/%2e%2e/other/x"}, "invalid artifact_url"),
+        ({"artifact_url": "https://api.github.com/repos/owner/demo/a/%2E%2e/x"}, "invalid artifact_url"),
         ({"action": "explode"}, "invalid action"),
         ({"action": "teardown", "env": "next"}, "teardown only applies to previews"),
     ],
@@ -127,7 +129,7 @@ def test_not_an_object(config: Config) -> None:
     assert rejected([1, 2], config) == "payload is not a JSON object"
 
 
-def test_handle_spools_and_queues(config: Config) -> None:
+def test_handle_saves_pending_and_starts_worker(config: Config) -> None:
     spawned: list[str] = []
     raw = json.dumps(deploy())
     response = receive.handle(raw, "demo", config, NOW, spawn=lambda _c, id: spawned.append(id))
@@ -138,9 +140,9 @@ def test_handle_spools_and_queues(config: Config) -> None:
         "status_url": "https://muelle.test/status/test-0001",
     }
     assert spawned == ["test-0001"]
-    spool = config.state_dir / "spool" / "test-0001.json"
-    assert spool.read_text() == raw
-    assert spool.stat().st_mode & 0o777 == 0o600
+    pending = config.state_dir / "pending" / "test-0001.json"
+    assert pending.read_text() == raw
+    assert pending.stat().st_mode & 0o777 == 0o600
     status = json.loads((config.state_dir / "status" / "test-0001.json").read_text())
     assert status["state"] == "queued"
     assert "branch" not in status  # /status/ is public
@@ -159,8 +161,8 @@ def test_handle_rejects_replayed_id(config: Config) -> None:
     receive.handle(raw, "demo", config, NOW, spawn=lambda _c, _id: None)
     with pytest.raises(Rejected, match="id already used"):
         receive.handle(raw, "demo", config, NOW, spawn=lambda _c, _id: None)
-    # also after the worker consumed the spool file
-    (config.state_dir / "spool" / "test-0001.json").unlink()
+    # also after the worker consumed the pending file
+    (config.state_dir / "pending" / "test-0001.json").unlink()
     with pytest.raises(Rejected, match="id already used"):
         receive.handle(raw, "demo", config, NOW, spawn=lambda _c, _id: None)
 
@@ -250,11 +252,20 @@ def listed(config: Config) -> list[tuple[str, str, str]]:
 def test_handle_announce_lists_the_build(config: Config) -> None:
     response = receive.handle(json.dumps(notice()), "demo", config, NOW, spawn=no_spawn)
     assert response == {"id": "test-0100", "state": "queued", "url": "https://next-demo.muelle.test"}
-    assert not (config.state_dir / "spool" / "test-0100.json").exists()
+    assert not (config.state_dir / "pending" / "test-0100.json").exists()
     assert config.state.read_job("test-0100")["run_url"] == RUN
     assert listed(config) == [("announce", "queued", "building in CI")]
     with pytest.raises(Rejected, match="id already used"):
         receive.handle(json.dumps(notice()), "demo", config, NOW, spawn=no_spawn)
+
+
+def test_a_notice_cannot_take_an_id_that_another_request_already_claimed(config: Config) -> None:
+    # the other request has created its job file and not yet written its status
+    config.state.job_path("test-0100").touch()
+    assert not config.state.status_path("test-0100").exists()
+    with pytest.raises(Rejected, match="id already used"):
+        receive.handle(json.dumps(notice()), "demo", config, NOW, spawn=no_spawn)
+    assert not config.state.status_path("test-0100").exists()
 
 
 def test_handle_abort_fails_the_announce_of_the_same_run(config: Config) -> None:

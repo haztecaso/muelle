@@ -15,6 +15,23 @@ let
   inherit (lib) mkIf;
   cfg = config.services.muelle;
   sites = cfg.wordpress.sites;
+  # accounts the host or muelle declare themselves, that an appName could reach
+  reservedAccounts = [
+    "root"
+    "nobody"
+    "nginx"
+    "mysql"
+    "muelle"
+  ];
+  # appName -> the names of the sites that use it
+  appNames = lib.mapAttrs (_: lib.map (e: e.name)) (
+    lib.groupBy (e: e.appName) (
+      lib.mapAttrsToList (name: s: {
+        inherit name;
+        inherit (s) appName;
+      }) sites
+    )
+  );
   backupOn = s: cfg.backups.destinations != { } && s.backup.enable;
 in
 {
@@ -47,7 +64,7 @@ in
         ];
         writePaths = lib.optionals (backupOn s) [
           s.root
-          "${cfg.backups.spoolDir}/${name}"
+          "${cfg.backups.dumpDir}/${name}"
         ];
         # wp-cli caches downloads under HOME, which is root: keep it in the private /tmp
         environment.WP_CLI_CACHE_DIR = "/tmp/wp-cli-cache";
@@ -62,7 +79,7 @@ in
               excludes = lib.unique (
                 cfg.wordpress.backup.defaultExcludes ++ cfg.wordpress.backup.excludes ++ s.backup.excludes
               );
-              spool = "${cfg.backups.spoolDir}/${name}";
+              dump_dir = "${cfg.backups.dumpDir}/${name}";
             }
           else
             null;
@@ -70,11 +87,16 @@ in
     }) sites;
 
     assertions = [
-      {
-        assertion = lib.allUnique (lib.mapAttrsToList (_: s: s.appName) sites);
-        message = "services.muelle.wordpress.sites: two sites share the same appName";
-      }
-    ];
+    ]
+    ++ lib.mapAttrsToList (appName: names: {
+      assertion = false;
+      message = "services.muelle.wordpress.sites: ${lib.concatStringsSep ", " names} share the appName ${appName}";
+    }) (lib.filterAttrs (_: names: lib.length names > 1) appNames)
+    ++ lib.mapAttrsToList (name: s: {
+      # their users and groups would merge silently into the account of the service
+      assertion = !(lib.elem s.appName reservedAccounts);
+      message = "services.muelle.wordpress.sites.${name}: appName ${s.appName} is the account of a service (${lib.concatStringsSep ", " reservedAccounts}); choose another";
+    }) sites;
 
     users = lib.mkMerge (
       lib.mapAttrsToList (_: s: {

@@ -89,10 +89,6 @@ def cached(config: Config) -> list[str]:
     return [name for name, site in config.inventoried.items() if not isinstance(site, StaticSite)]
 
 
-def path(config: Config, name: str) -> Path:
-    return cache(config).path(name)
-
-
 def get(config: Config, name: str, fresh: bool = False, clock: Clock = utcnow) -> dict[str, Any]:
     """The inventory of NAME. A cached one is collected first if FRESH, missing or older than `MAX_AGE`."""
     site = config.sites[name]

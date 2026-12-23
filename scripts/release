@@ -1,0 +1,111 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.14"
+# dependencies = ["loguru>=0.7"]
+#
+# [tool.ty.environment]
+# root = ["."]  # sibling modules (_common.py)
+# ///
+"""Release muelle: verify everything, bump the version with commitizen, tag, and (asking) push.
+
+    scripts/release [--dry-run] [--yes] [--no-push]
+
+Only the maintainer runs this. A release is a version tag on main: production is
+whatever a tag points to. Steps:
+
+1. main, clean tree, git hooks installed.
+2. Every check, up to tier 3, has passed for this exact tree (it runs the ones that have not).
+3. `cz bump` decides the version from the commits since the last tag, updates pyproject.toml,
+   uv.lock and CHANGELOG.md, commits and tags `vX.Y.Z`.
+4. Asks before pushing main and the tag. The pre-push gate then finds the results carried over
+   from step 2 (only the version files changed), so nothing is verified twice.
+"""
+
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+from loguru import logger
+
+from _common import ScriptError, configure_logging
+
+ROOT = Path(__file__).resolve().parent.parent
+MAIN = "main"
+
+
+class ReleaseError(ScriptError):
+    pass
+
+
+def run(*cmd: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, check=False)
+    if check and proc.returncode != 0:
+        raise ReleaseError(f"{' '.join(cmd)}: {(proc.stderr or proc.stdout).strip()}")
+    return proc
+
+
+def step(*cmd: str) -> None:
+    if subprocess.run(cmd, cwd=ROOT, check=False).returncode != 0:
+        raise ReleaseError(f"failed: {' '.join(cmd)}")
+
+
+def confirm(question: str, yes: bool) -> bool:
+    if yes:
+        return True
+    if not sys.stdin.isatty():
+        raise ReleaseError("this needs the maintainer at a terminal (or --yes)")
+    return input(f"{question} [y/N] ").strip().lower() in {"y", "yes"}
+
+
+def release(dry_run: bool, yes: bool, push: bool) -> int:
+    if run("git", "rev-parse", "--abbrev-ref", "HEAD").stdout.strip() != MAIN:
+        raise ReleaseError(f"releases are made from {MAIN}")
+    if run("git", "status", "--porcelain").stdout.strip():
+        raise ReleaseError("the working tree is not clean")
+    step("scripts/check", "doctor")
+
+    preview = run("cz", "bump", "--dry-run", "--yes", check=False)
+    logger.info((preview.stdout + preview.stderr).rstrip())
+    if preview.returncode != 0:
+        raise ReleaseError("`cz bump` has nothing to release (no feat or fix since the last tag?)")
+    if dry_run:
+        return 0
+    if not confirm("Verify everything and release this version?", yes):
+        return 1
+
+    step("scripts/check", "run", "--all", "--tier", "3", "--range", "HEAD..HEAD")
+    before = run("git", "rev-parse", "HEAD").stdout.strip()
+    step("cz", "bump", "--yes")
+    step("scripts/check", "carry", "--from", before)
+    tag = run("git", "describe", "--tags", "--abbrev=0").stdout.strip()
+    logger.info(f"created {tag}")
+
+    if not push:
+        logger.warning(f"not pushed. To publish: git push origin {MAIN} {tag}")
+        return 0
+    if not confirm(f"Push {MAIN} and {tag} to origin? This publishes the release", yes):
+        logger.warning(f"not pushed. To publish: git push origin {MAIN} {tag}")
+        return 0
+    step("git", "push", "origin", MAIN, tag)
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="release", description=(__doc__ or "").split("\n\n")[0])
+    parser.add_argument("--dry-run", action="store_true", help="only show the version that would be released")
+    parser.add_argument("--yes", action="store_true", help="do not ask (for the maintainer's own automation)")
+    parser.add_argument("--no-push", action="store_true", help="stop after creating the tag")
+    args = parser.parse_args()
+    configure_logging()
+    try:
+        return release(args.dry_run, args.yes, not args.no_push)
+    except ReleaseError as exc:
+        logger.error(str(exc))
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

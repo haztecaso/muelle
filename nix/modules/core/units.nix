@@ -39,7 +39,6 @@ let
       incoming-payload-content-type = "application/json";
       include-command-output-in-response = true;
       include-command-output-in-response-on-error = true;
-      trigger-rule-mismatch-http-response-code = 403;
       response-headers = [
         {
           name = "Content-Type";

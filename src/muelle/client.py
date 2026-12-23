@@ -36,6 +36,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from http.client import HTTPException
 from pathlib import Path
 from typing import Any
 
@@ -96,6 +97,14 @@ def _require(env: Mapping[str, str], name: str, hint: str = "") -> str:
     if not value:
         raise ClientError(hint or f"{name} is required")
     return value
+
+
+def _number[T: (int, float)](env: Mapping[str, str], name: str, kind: Callable[[str], T], default: T) -> T:
+    text = env.get(name) or ""
+    try:
+        return kind(text) if text else default
+    except ValueError:
+        raise ClientError(f"{name} must be a number: {text!r}") from None
 
 
 LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
@@ -162,8 +171,8 @@ def settings_from_env(env: Mapping[str, str]) -> Settings:
         sha256=sha256,
         artifact_url=artifact_url,
         token=env.get("MUELLE_TOKEN", ""),
-        timeout=int(env.get("MUELLE_TIMEOUT") or 600),
-        poll_interval=float(env.get("MUELLE_POLL_INTERVAL") or 3),
+        timeout=_number(env, "MUELLE_TIMEOUT", int, 600),
+        poll_interval=_number(env, "MUELLE_POLL_INTERVAL", float, 3),
         deployments=(env.get("MUELLE_DEPLOYMENTS") or "true") == "true",
         github=github,
     )
@@ -245,13 +254,20 @@ class Deployment:
         url = f"{self.github.api_url}/repos/{self.github.repository}/{path}"
         try:
             code, data = self.http(url, data=json.dumps(body).encode(), headers=headers)
-        except OSError as e:
+        except (OSError, HTTPException) as e:
             print(f"::warning::GitHub API {path}: {e}")
             return None
         if code >= 300:
             print(f"::warning::GitHub API {path}: HTTP {code}")
             return None
-        return json.loads(data)
+        try:
+            parsed = json.loads(data)
+        except ValueError:
+            parsed = None
+        if not isinstance(parsed, dict):
+            print(f"::warning::GitHub API {path}: the answer is not a JSON object")
+            return None
+        return parsed
 
     def create(self, sha: str, env: str, branch: str) -> None:
         body = {"ref": sha, "auto_merge": False, "required_contexts": [], **github_environment(env, branch)}
@@ -285,13 +301,22 @@ def wait_for_result(
             code, body = http(f"{endpoint}/status/{id}")
             parsed = json.loads(body) if code == 200 else {}
             status = parsed if isinstance(parsed, dict) else {}
-        except OSError, ValueError:
+        except OSError, HTTPException, ValueError:
             status = {}
         state = str(status.get("state") or "unknown")
         if state in ("success", "failure"):
             return state, status
         if clock() > deadline:
             return "timeout", status
+
+
+def _answered(response: bytes) -> str:
+    """The `state` of the host's answer to a request, "" if it is not a JSON object with one."""
+    try:
+        parsed = json.loads(response)
+    except ValueError:
+        return ""
+    return str(parsed.get("state") or "") if isinstance(parsed, dict) else ""
 
 
 def _append(path: str, line: str) -> None:
@@ -312,28 +337,35 @@ def run(s: Settings, http: Http = _http, now: Callable[[], float] = time.time, *
     headers = {"Content-Type": "application/json", protocol.SIGNATURE_HEADER: protocol.sign(body, s.secret)}
     try:
         code, response = http(f"{s.endpoint}/hooks/{s.site}", data=body, headers=headers)
-    except OSError as e:
+    except (OSError, HTTPException) as e:
         code, response = 0, str(e).encode()
+    reason = response[:500].decode(errors="replace")
     if s.action in ("announce", "abort"):
-        if code != 200:
-            print(f"::warning::muelle {s.action} not recorded ({code}): {response[:500].decode(errors='replace')}")
+        if code == 0:
+            print(f"::warning::muelle {s.action} not recorded: cannot reach the host: {reason}")
+        elif code != 200:
+            print(f"::warning::muelle {s.action} not recorded ({code}): {reason}")
+        elif _answered(response) == "ignored":
+            print(f"muelle: {s.action} ignored: no announce of this run is the latest")
         else:
             print(f"muelle: {s.action} recorded")
         return 0
     if code != 200:
-        print(f"::error::muelle rejected the request ({code}): {response[:500].decode(errors='replace')}")
+        why = f"cannot reach the host: {reason}" if code == 0 else f"muelle rejected the request ({code}): {reason}"
+        print(f"::error::{why}")
         deployment.set_state("failure")
         return 1
 
     state, status = wait_for_result(s.endpoint, id, s.timeout, s.poll_interval, http, **wait_kw)
     url = str(status.get("url") or "")
     message = str(status.get("message") or "")
-    _append(s.github.output, f"url={url}")
     print(f"muelle: {state} {message}")
     if state != "success":
         deployment.set_state("failure")
         print(f"::error::muelle {state}: {message}")
         return 1
+    # only for a deploy that worked: after a failure the URL would serve nothing
+    _append(s.github.output, f"url={url}")
     deployment.set_state("success", url)
     if url:
         _append(s.github.step_summary, f"Deployed **{s.site}** ({s.env}): {url}")

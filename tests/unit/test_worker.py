@@ -43,9 +43,9 @@ def artifacts() -> FakeArtifacts:
 counter = iter(range(1000))
 
 
-def spool(config: Config, payload: dict[str, Any]) -> str:
+def pending(config: Config, payload: dict[str, Any]) -> str:
     id = f"test-{next(counter):04d}"
-    (config.state_dir / "spool" / f"{id}.json").write_text(json.dumps(payload))
+    (config.state_dir / "pending" / f"{id}.json").write_text(json.dumps(payload))
     return id
 
 
@@ -68,7 +68,7 @@ def run_deploy(
         token="ghs_dummy",
         ts=0,
     )
-    id = spool(config, payload)
+    id = pending(config, payload)
     code = worker.run(config, id, fetch=artifacts)
     result = status(config, id)
     assert (code == 0) == (result["state"] == "success"), result
@@ -99,7 +99,7 @@ def test_prod_deploy(config: Config, artifacts: FakeArtifacts) -> None:
     assert meta["sha"] == SHA1
     assert meta["env"] == "prod"
     assert artifacts.tokens == ["ghs_dummy"]
-    assert not (config.state_dir / "spool" / f"{id}.json").exists()
+    assert not (config.state_dir / "pending" / f"{id}.json").exists()
     assert (config.state_dir / "index" / "index.html").exists()
 
 
@@ -137,9 +137,10 @@ def test_previews_are_pruned(config: Config, artifacts: FakeArtifacts) -> None:
 def test_teardown_removes_branch_previews(config: Config, artifacts: FakeArtifacts) -> None:
     run_deploy(config, artifacts, "preview", SHA1, make_zip({"index.html": "x"}), branch="feat/x")
     _, kept = run_deploy(config, artifacts, "preview", SHA2, make_zip({"index.html": "y"}), branch="feat/y")
-    id = spool(config, protocol.teardown_payload(id="", site="demo", branch="feat/x", ts=0))
+    id = pending(config, protocol.teardown_payload(id="", site="demo", branch="feat/x", ts=0))
     assert worker.run(config, id, fetch=artifacts) == 0
-    assert status(config, id)["message"] == "teardown of feat/x done"
+    assert status(config, id)["message"] == "teardown done: 1 preview(s) removed"
+    assert "feat/x" not in json.dumps(status(config, id))
     remaining = [p.name for p in (config.base_dir / "demo").iterdir() if protocol.is_preview_slot(p.name)]
     assert remaining == [protocol.slot_for("demo", "preview", "feat/y", SHA2)]
     index = json.loads((config.state_dir / "index" / "index.json").read_text())
@@ -160,7 +161,7 @@ def test_sha256_mismatch_fails(config: Config, artifacts: FakeArtifacts) -> None
         token="",
         ts=0,
     )
-    id = spool(config, payload)
+    id = pending(config, payload)
     assert worker.run(config, id, fetch=artifacts) == 1
     result = status(config, id)
     assert result["state"] == "failure"
@@ -193,12 +194,12 @@ def test_download_failure_is_reported(config: Config, artifacts: FakeArtifacts) 
         token="",
         ts=0,
     )
-    id = spool(config, payload)
+    id = pending(config, payload)
     assert worker.run(config, id, fetch=artifacts) == 1
     assert status(config, id)["message"] == "failed: download failed: HTTP 404"
 
 
-def test_missing_spool_is_reported(config: Config) -> None:
+def test_missing_pending_is_reported(config: Config) -> None:
     assert worker.run(config, "test-missing") == 1
     assert status(config, "test-missing")["state"] == "failure"
 
@@ -220,7 +221,7 @@ def test_unexpected_error_is_not_exposed(
         token="",
         ts=0,
     )
-    id = spool(config, payload)
+    id = pending(config, payload)
     assert worker.run(config, id, fetch=boom) == 1
     result = status(config, id)
     assert result["message"] == f"failed: internal error (see host log {id})"
@@ -250,7 +251,7 @@ def test_listing_follows_the_job(config: Config, artifacts: FakeArtifacts) -> No
         ts=0,
         run_url=run,
     )
-    id = spool(config, payload)
+    id = pending(config, payload)
     config.state.write_job(id, site="demo", action="deploy", env="next", branch="main", sha=SHA1)
     config.state.write_status(id, "queued", "queued")
     seen: list[list[tuple[str, str]]] = []
@@ -270,7 +271,7 @@ def test_listing_shows_failed_job(config: Config, artifacts: FakeArtifacts) -> N
     payload = protocol.deploy_payload(
         id="", site="demo", env="next", branch="main", sha=SHA1, sha256="0" * 64, artifact_url=url, token="", ts=0
     )
-    id = spool(config, payload)
+    id = pending(config, payload)
     config.state.write_job(id, site="demo", action="deploy", env="next", branch="main", sha=SHA1)
     assert worker.run(config, id, fetch=artifacts) == 1
     assert listed(config) == [("failure", "failed: sha256 mismatch")]
@@ -300,7 +301,7 @@ def test_success_is_written_after_the_listing_shows_the_result(
     payload = protocol.deploy_payload(
         id="", site="demo", env="next", branch="main", sha=SHA1, sha256=digest, artifact_url=url, token="", ts=0
     )
-    id = spool(config, payload)
+    id = pending(config, payload)
     config.state.write_job(id, site="demo", action="deploy", env="next", branch="main", sha=SHA1)
     config.state.write_status(id, "queued", "queued")
     seen = _final_listing(config, monkeypatch, id)
@@ -317,7 +318,7 @@ def test_failure_is_written_after_the_listing_shows_it(
     payload = protocol.deploy_payload(
         id="", site="demo", env="next", branch="main", sha=SHA1, sha256="0" * 64, artifact_url=url, token="", ts=0
     )
-    id = spool(config, payload)
+    id = pending(config, payload)
     config.state.write_job(id, site="demo", action="deploy", env="next", branch="main", sha=SHA1)
     config.state.write_status(id, "queued", "queued")
     seen = _final_listing(config, monkeypatch, id)

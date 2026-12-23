@@ -2,8 +2,8 @@
 
 Run by webhook after the HMAC rule has passed, with the request body in
 $MUELLE_PAYLOAD. Validates it against the Nix-declared site table, queues it in
-the spool dir and detaches the worker. Announce and abort only update the
-listing: no spool, no worker. Stdout is the HTTP response body; a
+the pending directory and detaches the worker. Announce and abort only update the
+listing: no pending payload, no worker. Stdout is the HTTP response body; a
 non-zero exit makes webhook answer 500 with the stderr message.
 """
 
@@ -12,6 +12,7 @@ import os
 import re
 import sys
 import time
+import urllib.parse
 from collections.abc import Callable
 from typing import Any
 
@@ -97,7 +98,8 @@ def validate(payload: object, hook_site: str, config: Config, now: int) -> str:
         if not artifact_url.startswith(prefix):
             raise Rejected(f"artifact_url not allowed (must start with {prefix})")
         _check(_ARTIFACT_URL, artifact_url, "invalid artifact_url")
-        if ".." in artifact_url:
+        # decoded once: %2e%2e is a dot segment too
+        if ".." in urllib.parse.unquote(artifact_url):
             raise Rejected("invalid artifact_url")
         return config.slot_url(site, env, branch, sha)
     if action == "teardown":
@@ -107,16 +109,24 @@ def validate(payload: object, hook_site: str, config: Config, now: int) -> str:
     raise Rejected("invalid action")
 
 
-def spool(state: StateDir, id: str, raw: str) -> None:
-    """Queues RAW for the worker. Creating the spool file is the replay gate: an id is accepted once."""
+def save_pending(state: StateDir, id: str, raw: str) -> None:
+    """Queues RAW for the worker. Creating the pending file is the replay gate: an id is accepted once."""
     if state.status_path(id).exists():
         raise Rejected("id already used")
     try:
-        fd = os.open(state.spool_path(id), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        fd = os.open(state.pending_path(id), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError:
         raise Rejected("id already used") from None
     with os.fdopen(fd, "w") as f:
         f.write(raw)
+
+
+def claim_id(state: StateDir, id: str) -> None:
+    """Takes ID by creating its job file exclusively, so that of two concurrent requests with it only one goes on."""
+    try:
+        os.close(os.open(state.job_path(id), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640))
+    except FileExistsError:
+        raise Rejected("id already used") from None
 
 
 def notice(config: Config, id: str, job: dict[str, str], url: str) -> dict[str, str]:
@@ -132,6 +142,7 @@ def notice(config: Config, id: str, job: dict[str, str], url: str) -> dict[str, 
         same_run = all(latest.get(k) == job[k] for k in ("sha", "run_url"))
         if latest.get("action") != "announce" or not same_run:
             return {"id": id, "state": "ignored", "url": url}
+    claim_id(state, id)
     state.write_job(id, **job, url=url)
     if job["action"] == "announce":
         state.write_status(id, "queued", "building in CI", url)
@@ -182,7 +193,7 @@ def handle(
     job = {key: field(payload, key) for key in ("site", "action", "env", "branch", "sha", "run_url")}
     if job["action"] in ("announce", "abort"):
         return notice(config, id, job, url)
-    spool(config.state, id, raw)
+    save_pending(config.state, id, raw)
     config.state.write_job(id, **job, url=url)
     config.state.write_status(id, "queued", "queued", url)
     spawn(config, id)

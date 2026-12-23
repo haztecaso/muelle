@@ -15,48 +15,25 @@ concurrency:
 permissions:
   contents: read
 
-# Two jobs, named after the required checks on main. Each check is a step
-# that runs even when an earlier one failed (!cancelled()), so one run
-# reports every failure.
+# The checks are defined once, in checks.toml, and run here with the same
+# script as locally (`scripts/check`). Two jobs, named after the required checks
+# on main: `lint` runs tiers 0 and 1 (instant and seconds), `check` runs tiers 2
+# and 3 (builds and the NixOS VM tests) and the composite action smoke test, which
+# only makes sense on a runner.
 jobs:
   lint:
     runs-on: ubuntu-latest
+    env:
+      # the commits of a pull request must follow Conventional Commits; on the
+      # other events the range is empty (merges to main were checked before)
+      RANGE: ${{ github.event_name == 'pull_request' && format('origin/{0}..HEAD', github.base_ref) || 'HEAD..HEAD' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          enable-cache: true
-      - id: sync
-        run: uv sync --locked
-      - name: actionlint
-        if: ${{ !cancelled() }}
-        run: nix run nixpkgs#actionlint
-      - name: actions pinned by commit sha
-        if: ${{ !cancelled() }}
-        # tags can be moved; local actions (./) are exempt
-        run: |
-          if git grep -nE '^\s*(-\s+)?uses:\s+[^.[:space:]]' -- action.yml .github/workflows \
-              | grep -vE 'uses:\s+[^@[:space:]]+@[0-9a-f]{40}(\s|$)'; then
-            echo "::error::pin these actions by full commit sha (uses: owner/repo@<sha> # vX.Y.Z)"
-            exit 1
-          fi
-      - name: nixfmt
-        if: ${{ !cancelled() }}
-        run: git ls-files -z '*.nix' | xargs -0 nix run nixpkgs#nixfmt -- --check
-      - name: flake evaluation
-        if: ${{ !cancelled() }}
-        # every output on every system; the builds run in the check job
-        run: nix flake check --no-build --all-systems
-      - name: ruff check
-        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
-        run: uv run ruff check --output-format github
-      - name: ruff format
-        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
-        run: uv run ruff format --check
-      - name: ty
-        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
-        run: uv run ty check --output-format github
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - name: scripts/check run --tier 1
+        run: nix develop --command scripts/check run --all --tier 1 --range "$RANGE"
 
   check:
     runs-on: ubuntu-latest
@@ -66,14 +43,8 @@ jobs:
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           extra_nix_config: system-features = nixos-test benchmark big-parallel kvm
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: true
-      - id: sync
-        run: uv sync --locked
-      - name: pytest
-        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
-        run: uv run pytest -v
+      - name: scripts/check run --min-tier 2
+        run: nix develop --command scripts/check run --all --tier 3 --min-tier 2
       # The composite action on a real runner, against a closed port: python
       # setup and module loading must work, and the request must fail cleanly.
       - id: action
@@ -104,7 +75,3 @@ jobs:
           secret: dummy
           action: announce
           environment: next
-      - name: nix flake check
-        if: ${{ !cancelled() }}
-        # package (unit tests with nixpkgs' python) and the NixOS VM test
-        run: nix flake check -L

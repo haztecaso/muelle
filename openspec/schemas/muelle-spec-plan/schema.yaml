@@ -1,0 +1,63 @@
+name: muelle-spec-plan
+version: 2
+description: muelle workflow, inspired by the Codely spec-plan schema - glossary → lean specs → a single plan.md that is also the task list
+artifacts:
+  - id: glossary
+    generates: glossary.md
+    description: Terms this change adds, changes or retires in the project glossary
+    template: glossary.md
+    instruction: |
+      Keep the ubiquitous language of the project: the same word for the same thing in specs, code, docs and conversation.
+
+      - Read `GLOSSARY.md` first. Every term the change needs that is already there is used as defined, never redefined here.
+      - List only what the change adds, changes or retires, one entry per term. A definition says what the thing is in the domain, in one or two sentences, without implementation details.
+      - Under `Avoid:` name the synonyms people or code might use for it, so they can be searched for and rejected.
+      - A term that is renamed is retired under its old name, pointing to the new one.
+      - If the change needs no new language, write the single line `No glossary changes.`
+      - The delta is merged into `GLOSSARY.md` when the change is archived; do not edit `GLOSSARY.md` before that.
+    requires: []
+
+  - id: specs
+    generates: "specs/**/*.md"
+    description: Lean behaviour specs, one per capability
+    template: spec.md
+    instruction: |
+      Observable behaviour only: no class names, libraries or implementation steps.
+
+      - Use the terms of `GLOSSARY.md` and of this change's `glossary.md`. Never one of their `Avoid:` synonyms.
+      - Reuse the capability paths listed by `openspec list --specs`. Name new ones after a durable behaviour (`order-cancellation`, not `add-cancel-button`).
+      - One behaviour per requirement. More scenarios only for distinct edge cases.
+      - MODIFIED copies the whole existing requirement, keeping every scenario.
+    requires:
+      - glossary
+
+  - id: plan
+    generates: plan.md
+    description: Goal, decisions and vertical slice phases with the contracts, tests and tasks to implement the specs
+    template: plan.md
+    instruction: |
+      Plan how to implement the specs. Keep it short: it is reviewed together with the specs.
+
+      - Backlog: set `backlog` in the frontmatter (TOML, between `+++` lines) to the numbers of the backlog items this change resolves, as integers: `backlog = [7, 12]` (`scripts/backlog list` shows them). Ask the user when it is not obvious. `[]` is allowed, but only when the user confirms the change resolves no item.
+      - Decisions: choices and assumptions not stated in the request, one line each, naming the discarded alternative when it is not obvious. End with what is out of scope.
+      - Phases: one phase per part of the change that is worth having on its own, even if the rest were never built: a user can complete a goal with it. Parts that are only valuable together form one phase. Each phase is a vertical slice through every layer the part needs (API contract, UI, logic and persistence together) that builds, passes verification alone and never leaves the system in a wrong business state.
+      - Contracts: public signatures only, in the language each one is written in, grouped by type (API endpoints and payloads, domain, application services, ports and repositories, domain events, database schemas, UI copy). No constructor dependencies. Omit types without changes.
+      - Tests: the test strategy of the phase, proving its behaviour with as few tests as possible. One acceptance test per user goal through the public API or UI, and application service unit tests for the rules, with cases picked by equivalence partitioning and boundary values. Never prove the same behaviour twice at different levels. List each suite with the behaviours it covers, not every test case.
+      - Tasks: cite the existing code to copy patterns from in the task that needs it.
+      - Each phase ends with the verification task of the template.
+      - Only phase tasks are checkboxes: every `- [ ]` in this file counts as a task.
+      - Use the terms of the glossary. Do not use the `—` character.
+    requires:
+      - specs
+
+apply:
+  requires: [plan]
+  tracks: plan.md
+  instruction: |
+    Before the first phase, run `scripts/check doctor` and fix what it reports. Work on a branch other than `main`, named after the work (`change/<change-name>` is the default; `feat/…`, `fix/…` and the like are fine); create it from `main` if you are not on one already, and never commit to `main`.
+
+    Implement only the first phase with unchecked tasks and check off each task as you finish it.
+    The phase's verification task runs `scripts/check run`, which picks the checks that the files you changed require; for anything it marks as slow or needing a VM, ask the user before running it if you did not touch what it covers.
+    When the verification task passes, add or update the `[implemented_by]` table (same shape as `[created_by]`) and `last_implementation_at` in the frontmatter and rewrite the Next step.
+    Then commit the phase as one conventional commit, plan.md included, and stop: the next phase starts only when the user runs apply again.
+    Do not push. When the last phase is done, tell the user the change is ready for `scripts/land`.

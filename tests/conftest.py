@@ -13,7 +13,7 @@ settings.load_profile("muelle")
 @pytest.fixture
 def config(tmp_path: Path) -> Config:
     state = tmp_path / "state"
-    for sub in ("status", "jobs", "spool", "log", "locks", "index", "inventory"):
+    for sub in ("status", "jobs", "pending", "log", "locks", "index", "inventory"):
         (state / sub).mkdir(parents=True)
     return Config.from_json(
         {

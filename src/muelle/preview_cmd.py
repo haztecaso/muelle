@@ -78,7 +78,7 @@ def start(
         "preview.start",
         {
             "site": site_name, "archive": archive, "destination": dest, "root": str(site.root),
-            "spool": str(site.backup.spool), "public_host": f"{label}.{config.domain}",
+            "dump_dir": str(site.backup.dump_dir), "public_host": f"{label}.{config.domain}",
             "origin_host": site.domain, "ttl": seconds,
         },
     )  # fmt: skip

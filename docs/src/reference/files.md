@@ -102,7 +102,7 @@ read: per destination `age_seconds` and `stale`, and for the site `stale`,
 the `cache` block and `last_run` (read from `<site>.run.json`). Its
 `destinations` are the cached repositories, each with its own `cache` block.
 
-`/var/lib/muelle-backup-spool/<site>/db.sql` holds a site's database dump only
+`/var/lib/muelle-backup-dumps/<site>/db.sql` holds a site's database dump only
 while a backup runs (mode 0700, owned by the site's user).
 
 ## Caches

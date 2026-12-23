@@ -4,6 +4,7 @@ import hashlib
 import time
 import urllib.error
 import urllib.request
+from http.client import HTTPException
 from pathlib import Path
 from typing import IO
 
@@ -47,7 +48,7 @@ def download(url: str, dest: Path, *, token: str, max_bytes: int, retries: int =
         except urllib.error.HTTPError as e:
             if e.code < 500 or attempt == retries:
                 raise DownloadError(f"download failed: HTTP {e.code}") from None
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        except (urllib.error.URLError, TimeoutError, ConnectionError, HTTPException) as e:
             if attempt == retries:
                 raise DownloadError(f"download failed: {e}") from None
         time.sleep(1 + attempt)

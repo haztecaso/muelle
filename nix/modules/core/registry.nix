@@ -147,6 +147,10 @@ in
       message = "services.muelle: ${lib.concatMapStringsSep ", " where es} share the domain ${domain}";
     }) (clashes byDomain)
     ++ map (e: {
+      assertion = e.domain != cfg.domain;
+      message = "${where e}: domain cannot be the muelle domain ${cfg.domain}, its vhost would merge with the host's";
+    }) (lib.filter (e: e.domain != null) entries)
+    ++ map (e: {
       # prod and next are slot names: `<slot>-<site>` would be ambiguous
       assertion =
         builtins.match "[a-z0-9][a-z0-9-]*" e.name != null && builtins.match "prod|next" e.name == null;

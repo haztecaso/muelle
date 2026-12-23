@@ -1,7 +1,7 @@
 """Deploy worker.
 
 Forked by muelle-receive (receive.detach_worker). Reads the already-validated payload from the
-spool dir, deploys or tears down, and keeps the status file updated.
+pending directory, deploys or tears down, and keeps the status file updated.
 """
 
 import json
@@ -159,6 +159,11 @@ def teardown(config: Config, site: str, branch: str) -> int:
     return removed
 
 
+def teardown_message(removed: int) -> str:
+    """The public status of a teardown: how many previews went, never the branch."""
+    return f"teardown done: {removed} preview(s) removed"
+
+
 def refresh_index(config: Config, settled: index.Settled | None = None) -> None:
     """Best effort: a listing that fails to render must not fail the job."""
     try:
@@ -179,8 +184,8 @@ def process(config: Config, job: Job, fetch: Downloader = download) -> None:
                 url = deploy(config, job, state, fetch)
                 message = f"deployed {job.sha}"
             case "teardown":
-                teardown(config, job.site, job.branch)
-                url, message = "", f"teardown of {job.branch} done"
+                removed = teardown(config, job.site, job.branch)
+                url, message = "", teardown_message(removed)
             case action:
                 raise DeployError(f"invalid action '{action}'")
         # the listing first: a client that sees `success` finds the result in it
@@ -196,17 +201,17 @@ def run(config: Config, id: str, fetch: Downloader = download) -> int:
     """Entry point of the detached worker process: a kill is recorded as a failure."""
     signal.signal(signal.SIGTERM, _raise_terminated)
     signal.signal(signal.SIGINT, _raise_terminated)
-    return process_spooled(config, id, fetch)
+    return process_pending(config, id, fetch)
 
 
-def process_spooled(config: Config, id: str, fetch: Downloader = download) -> int:
-    """Processes spooled job ID, recording any failure in its status file."""
+def process_pending(config: Config, id: str, fetch: Downloader = download) -> int:
+    """Processes pending job ID, recording any failure in its status file."""
     state = config.state
     url = ""
     try:
-        spool = state.spool_path(id)
-        payload = json.loads(spool.read_text())
-        spool.unlink()
+        pending = state.pending_path(id)
+        payload = json.loads(pending.read_text())
+        pending.unlink()
         job = Job.from_payload(id, payload)
         if job.action == "deploy":
             url = config.slot_url(job.site, job.env, job.branch, job.sha)

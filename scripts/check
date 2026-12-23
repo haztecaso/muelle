@@ -1,0 +1,487 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.14"
+# dependencies = ["loguru>=0.7", "pydantic>=2.11"]
+#
+# [tool.ty.environment]
+# root = ["."]  # sibling modules (_common.py)
+# ///
+"""Run the checks of muelle, the ones listed in `checks.toml`.
+
+    scripts/check list                 what exists, what it costs, when to run it
+    scripts/check run [--tier N]       the checks the changed files require, up to tier N (default 1)
+    scripts/check gate                 what the pre-push hook runs (reads the pushed refs)
+    scripts/check exec NAME [ARGS]     one check, as a git hook runs it
+    scripts/check doctor               are the git hooks installed and the tools present
+    scripts/check carry --from REV     a release bump keeps the results of the commit it bumps
+
+A check that passes on a clean tree is remembered by the hash of that tree
+(`.git/muelle-checks/`), so the same code is never verified twice and `gate`,
+`land` and `release` can tell that it was verified.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import time
+import tomllib
+from pathlib import Path
+from typing import Annotated, Literal
+
+from loguru import logger
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+
+from _common import ScriptError, configure_logging, run_git
+
+ROOT = Path(__file__).resolve().parent.parent
+MANIFEST = ROOT / "checks.toml"
+MAIN = "main"
+ZEROS = "0" * 40
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+HOOKS = ("pre-commit", "commit-msg", "pre-push")
+# the highest tier a push of a branch other than main requires
+BRANCH_TIER = 1
+# the only files a release commit may change for its tree to inherit the results of the previous one
+RELEASE_FILES = frozenset({"pyproject.toml", "uv.lock", "CHANGELOG.md"})
+
+
+class CheckError(ScriptError):
+    """A user-facing failure: logged without a traceback."""
+
+
+# manifest ------------------------------------------------------------------------
+
+
+class Check(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: Annotated[str, Field(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")]
+    tier: Literal[0, 1, 2, 3]
+    cost: Literal["instant", "seconds", "minutes", "slow"]
+    hook: Literal["pre-commit", "commit-msg"] | None = None
+    files: str | None = None
+    pass_filenames: bool = False
+    needs: list[str] = []
+    run: Annotated[str, Field(min_length=1)]
+    description: Annotated[str, Field(min_length=1)]
+    when: Annotated[str, Field(min_length=1)]
+
+    @field_validator("files")
+    @classmethod
+    def _regex(cls, value: str | None) -> str | None:
+        if value is not None:
+            try:
+                re.compile(value)
+            except re.error as exc:
+                raise ValueError(f"not a regular expression: {exc}") from exc
+        return value
+
+    @model_validator(mode="after")
+    def _hooks_are_cheap(self) -> Check:
+        if self.hook is not None and self.tier != 0:
+            raise ValueError("only tier 0 checks can be git hooks of their own")
+        return self
+
+    def matches(self, files: list[str]) -> bool:
+        if self.files is None:
+            return bool(files)
+        pattern = re.compile(self.files)
+        return any(pattern.search(f) for f in files)
+
+
+class Manifest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    check: list[Check]
+
+    @model_validator(mode="after")
+    def _unique(self) -> Manifest:
+        names = [c.name for c in self.check]
+        duplicated = sorted({n for n in names if names.count(n) > 1})
+        if duplicated:
+            raise ValueError(f"duplicated check names: {', '.join(duplicated)}")
+        return self
+
+
+def load_manifest() -> list[Check]:
+    try:
+        return Manifest.model_validate(tomllib.loads(MANIFEST.read_text())).check
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise CheckError(f"cannot read {MANIFEST.name}: {exc}") from exc
+    except ValidationError as exc:
+        raise CheckError(f"invalid {MANIFEST.name}:\n{exc}") from exc
+
+
+# git -----------------------------------------------------------------------------
+
+
+def git(*args: str, check: bool = True) -> str:
+    return run_git(*args, cwd=ROOT, check=check, error=CheckError)
+
+
+def ref_exists(ref: str) -> bool:
+    return (
+        subprocess.run(
+            ["git", "rev-parse", "--verify", "-q", f"{ref}^{{commit}}"], cwd=ROOT, capture_output=True
+        ).returncode
+        == 0
+    )
+
+
+def merge_base(a: str, b: str) -> str | None:
+    return git("merge-base", a, b, check=False) or None
+
+
+def default_base() -> str:
+    """What the current work is compared against: main for a branch, the upstream for main itself."""
+    branch = git("rev-parse", "--abbrev-ref", "HEAD")
+    if branch != MAIN and ref_exists(MAIN):
+        return merge_base("HEAD", MAIN) or "HEAD"
+    if ref_exists("@{upstream}"):
+        return merge_base("HEAD", "@{upstream}") or "HEAD"
+    return "HEAD"
+
+
+def changed_files(base: str, to: str | None = None) -> list[str]:
+    """Files that differ from `base`: in the working tree (with untracked ones) or in commit `to`."""
+    if to is not None:
+        out = git("diff", "--name-only", base, to)
+        return sorted(set(out.splitlines()))
+    files = set(git("diff", "--name-only", base).splitlines())
+    files |= set(git("ls-files", "--others", "--exclude-standard").splitlines())
+    return sorted(files)
+
+
+def current_tree() -> str | None:
+    """Hash of the tree that is checked out, or None when the work tree has changes the index lacks.
+
+    During `git merge --no-commit` this is the tree the merge commit will have.
+    """
+    if subprocess.run(["git", "diff", "--quiet"], cwd=ROOT, check=False).returncode != 0:
+        return None
+    if git("ls-files", "--others", "--exclude-standard"):
+        return None
+    tree = git("write-tree", check=False)
+    return tree or None
+
+
+def commit_range(base: str, to: str = "HEAD") -> str:
+    return f"{base}..{to}"
+
+
+# stamps --------------------------------------------------------------------------
+
+
+def stamp_file(tree: str) -> Path:
+    common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
+    return common / "muelle-checks" / f"{tree}.json"
+
+
+def read_stamp(tree: str) -> set[str]:
+    try:
+        return set(json.loads(stamp_file(tree).read_text()))
+    except OSError, ValueError:
+        return set()
+
+
+def write_stamp(tree: str, names: set[str]) -> None:
+    path = stamp_file(tree)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(sorted(names)))
+    stale = sorted(path.parent.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)[100:]
+    for old in stale:
+        old.unlink(missing_ok=True)
+
+
+# running -------------------------------------------------------------------------
+
+
+def nix_system() -> str:
+    machine = {"amd64": "x86_64", "arm64": "aarch64"}.get(platform.machine().lower(), platform.machine())
+    return f"{machine}-{'darwin' if sys.platform == 'darwin' else 'linux'}"
+
+
+def missing_needs(check: Check) -> list[str]:
+    return [n for n in check.needs if not (Path(n).exists() if n.startswith("/") else shutil.which(n))]
+
+
+def run_one(check: Check, rng: str, args: list[str] | None = None) -> bool:
+    missing = missing_needs(check)
+    if missing:
+        logger.error(f"{check.name}: needs {', '.join(missing)}, which is not available")
+        return False
+    env = {**os.environ, "CHECK_SYSTEM": nix_system(), "CHECK_RANGE": rng}
+    env.pop("VIRTUAL_ENV", None)  # set by `uv run --script`: it is this script's environment, not the project's
+    command = check.run + (' "$@"' if args else "")
+    started = time.monotonic()
+    proc = subprocess.run(
+        ["bash", "-euo", "pipefail", "-c", command, check.name, *(args or [])], cwd=ROOT, env=env, check=False
+    )
+    seconds = time.monotonic() - started
+    if proc.returncode == 0:
+        logger.info(f"    ok    {check.name} ({seconds:.1f}s)")
+    else:
+        logger.error(f"{check.name} failed ({seconds:.1f}s)")
+    return proc.returncode == 0
+
+
+def select(checks: list[Check], files: list[str], cap: int, everything: bool = False) -> list[Check]:
+    # checks of the commit-msg hook need the message file: only git can run them
+    chosen = [c for c in checks if c.hook != "commit-msg" and c.tier <= cap and (everything or c.matches(files))]
+    return sorted(chosen, key=lambda c: c.tier)
+
+
+def run_selected(selected: list[Check], rng: str, force: bool = False) -> bool:
+    """Run each check not already known to pass for this tree; remember the ones that pass."""
+    tree = current_tree()
+    passed = read_stamp(tree) if tree else set()
+    ok = True
+    for check in selected:
+        if check.name in passed and not force:
+            logger.info(f"    ok    {check.name} (already passed for this tree)")
+            continue
+        logger.info(f"==> {check.name}  [tier {check.tier}, {check.cost}]")
+        if run_one(check, rng):
+            passed.add(check.name)
+            if tree:
+                write_stamp(tree, passed)
+        else:
+            ok = False
+    return ok
+
+
+# commands ------------------------------------------------------------------------
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    checks = load_manifest()
+    if args.json:
+        print(json.dumps([c.model_dump() for c in checks], indent=2))
+        return 0
+    titles = {
+        0: "tier 0: instant, a git hook on every commit",
+        1: "tier 1: fast, after each task and before any push",
+        2: "tier 2: builds, before a push to main or a tag",
+        3: "tier 3: NixOS VM tests (need /dev/kvm), before a push to main or a tag, and for every release",
+    }
+    for tier in range(4):
+        group = [c for c in checks if c.tier == tier]
+        if not group:
+            continue
+        print(f"\n{titles[tier]}")
+        for c in group:
+            hook = f", git hook {c.hook}" if c.hook else ""
+            print(f"  {c.name:<16} [{c.cost}{hook}]\n      {c.description}\n      when: {c.when}")
+    print(
+        "\nBy default a check is required only when the change touches files it covers: a change that only touches\n"
+        "the backlog needs just `backlog`. `scripts/check run --dry-run` shows what your changes require."
+    )
+    return 0
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    checks = load_manifest()
+    base = args.base or default_base()
+    rng = args.range or commit_range(base)
+    if args.name:
+        names = {c.name: c for c in checks}
+        unknown = [n for n in args.name if n not in names]
+        if unknown:
+            raise CheckError(f"unknown check(s): {', '.join(unknown)} (see `scripts/check list`)")
+        selected = [names[n] for n in args.name]
+        later: list[Check] = []
+    else:
+        files = [] if args.all else changed_files(base)
+        skipped = set(args.skip or [])
+        unknown = skipped - {c.name for c in checks}
+        if unknown:
+            raise CheckError(f"unknown check(s) in --skip: {', '.join(sorted(unknown))} (see `scripts/check list`)")
+        wanted = [c for c in checks if c.name not in skipped and c.tier >= args.min_tier]
+        selected = select(wanted, files, args.tier, everything=args.all)
+        later = [c for c in select(wanted, files, 3, everything=args.all) if c.tier > args.tier]
+        if not selected and not later:
+            logger.info("no check is required by the changes against " + base[:12])
+            return 0
+    if args.dry_run:
+        for c in selected:
+            print(f"{c.name}  [tier {c.tier}, {c.cost}]")
+        for c in later:
+            print(f"{c.name}  [tier {c.tier}, {c.cost}]  (slower than --tier {args.tier}, not selected)")
+        return 0
+    ok = run_selected(selected, rng, force=args.force)
+    if later and not args.all:
+        names = ", ".join(c.name for c in later)
+        logger.warning(
+            f"your changes also require slower checks ({names}); "
+            f"`scripts/check run --tier {max(c.tier for c in later)}` runs them. Run them before merging to main."
+        )
+    if ok:
+        logger.info("all checks passed")
+    else:
+        logger.error("some checks failed")
+    return 0 if ok else 1
+
+
+def cmd_exec(args: argparse.Namespace) -> int:
+    check = next((c for c in load_manifest() if c.name == args.name), None)
+    if check is None:
+        raise CheckError(f"unknown check {args.name!r}")
+    return 0 if run_one(check, commit_range(default_base()), args.args) else 1
+
+
+def _pushed_refs(args: argparse.Namespace) -> list[tuple[str, str, str]]:
+    """(remote sha, local sha, remote ref) of each ref being pushed."""
+    if args.to:
+        return [(args.remote_sha or ZEROS, args.to, args.remote_ref)]
+    if os.environ.get("PRE_COMMIT_TO_REF"):
+        remote = os.environ.get("PRE_COMMIT_REMOTE_BRANCH", "")
+        return [(os.environ.get("PRE_COMMIT_FROM_REF", ZEROS), os.environ["PRE_COMMIT_TO_REF"], remote)]
+    refs = []
+    if not sys.stdin.isatty():
+        for line in sys.stdin.read().splitlines():
+            parts = line.split()
+            if len(parts) == 4:
+                refs.append((parts[3], parts[1], parts[2]))
+    return refs
+
+
+def cmd_gate(args: argparse.Namespace) -> int:
+    """pre-push: every pushed ref has passed the checks its changes require."""
+    checks = load_manifest()
+    refs = _pushed_refs(args)
+    if not refs:
+        logger.info("gate: no refs to check")
+        return 0
+    head = git("rev-parse", "HEAD")
+    status = 0
+    for remote_sha, to_sha, remote_ref in refs:
+        if to_sha == ZEROS:
+            continue  # deleting a ref
+        is_tag = remote_ref.startswith("refs/tags/")
+        cap = 3 if is_tag or remote_ref == f"refs/heads/{MAIN}" else BRANCH_TIER
+        base = remote_sha if remote_sha != ZEROS and ref_exists(remote_sha) else None
+        base = base or merge_base(to_sha, MAIN) or EMPTY_TREE
+        files = changed_files(base, to_sha)
+        selected = select(checks, files, cap, everything=is_tag)
+        tree = git("rev-parse", f"{to_sha}^{{tree}}")
+        missing = [c for c in selected if c.name not in read_stamp(tree)]
+        label = remote_ref or to_sha[:12]
+        if not missing:
+            logger.info(f"gate: {label}: {len(selected)} required check(s), all passed for this tree")
+            continue
+        names = ", ".join(c.name for c in missing)
+        if to_sha == head and current_tree() == tree:
+            logger.info(f"gate: {label}: running {names}")
+            if not run_selected(missing, commit_range(base, to_sha)):
+                status = 1
+        else:
+            logger.error(
+                f"gate: {label}: {names} have not passed for {to_sha[:12]}. "
+                f"Check out that commit with a clean tree and run `scripts/check run --tier {cap}`."
+            )
+            status = 1
+    return status
+
+
+def cmd_carry(args: argparse.Namespace) -> int:
+    """Give HEAD's tree the results of `--from` when only the release files differ (used by `release`)."""
+    changed = set(changed_files(args.src, "HEAD"))
+    if not changed <= RELEASE_FILES:
+        raise CheckError(
+            f"HEAD differs from {args.src} in more than the release files: {sorted(changed - RELEASE_FILES)}"
+        )
+    old = git("rev-parse", f"{args.src}^{{tree}}")
+    new = git("rev-parse", "HEAD^{tree}")
+    write_stamp(new, read_stamp(old) | read_stamp(new))
+    return 0
+
+
+def cmd_doctor(_: argparse.Namespace) -> int:
+    checks = load_manifest()
+    problems = 0
+
+    def report(ok: bool, message: str, fatal: bool = True) -> None:
+        nonlocal problems
+        print(f"  {'ok  ' if ok else ('FAIL' if fatal else 'warn')}  {message}")
+        if not ok and fatal:
+            problems += 1
+
+    print("git hooks")
+    for hook in HOOKS:
+        path = Path(git("rev-parse", "--git-path", f"hooks/{hook}"))
+        path = path if path.is_absolute() else ROOT / path
+        # prek registers hooks in the git config (git >= 2.54) or writes a shim file
+        configured = bool(git("hook", "list", hook, check=False))
+        report(configured or (path.is_file() and os.access(path, os.X_OK)), f"{hook} hook installed")
+    report((ROOT / ".pre-commit-config.yaml").exists(), ".pre-commit-config.yaml generated by the dev shell")
+    if problems:
+        print("      enter the dev shell to install them: `nix develop` (or `direnv allow`)")
+    print("tools")
+    wanted = {"git", "uv", "nix", "bash"} | {n for c in checks for n in c.needs if not n.startswith("/")}
+    optional = {"openspec", "cz", "actionlint"}  # missing ones fail the checks that need them, not the session
+    for tool in sorted(wanted):
+        report(shutil.which(tool) is not None, tool, fatal=tool not in optional)
+    report(Path("/dev/kvm").exists(), "/dev/kvm (needed by the `vm` check)", fatal=False)
+    print("healthy" if not problems else f"{problems} problem(s)")
+    return 1 if problems else 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="check", description=(__doc__ or "").split("\n\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("list", help="the checks, what they cost and when to run them")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_list)
+
+    p = sub.add_parser("run", help="run the checks the changes require")
+    p.add_argument("--tier", type=int, choices=range(4), default=1, help="slowest tier to run (default 1)")
+    p.add_argument("--min-tier", type=int, choices=range(4), default=0, help="fastest tier to run (default 0)")
+    p.add_argument("--skip", nargs="+", metavar="NAME", help="leave these checks out (for a runner without a tool)")
+    p.add_argument("--base", help="compare against this revision (default: main, or the upstream when on main)")
+    p.add_argument("--all", action="store_true", help="every check up to --tier, whatever changed")
+    p.add_argument("--name", nargs="+", help="exactly these checks")
+    p.add_argument("--range", help="commits whose messages are checked (default: base..HEAD)")
+    p.add_argument("--force", action="store_true", help="also those that already passed for this tree")
+    p.add_argument("--dry-run", action="store_true", help="only show which checks would run")
+    p.set_defaults(func=cmd_run)
+
+    p = sub.add_parser("exec", help="run one check as a git hook does (no memory of results)")
+    p.add_argument("name")
+    p.add_argument("args", nargs="*")
+    p.set_defaults(func=cmd_exec)
+
+    p = sub.add_parser("gate", help="pre-push: the pushed refs have passed their required checks")
+    p.add_argument("--to", help="local commit (instead of reading the pushed refs)")
+    p.add_argument("--remote-ref", default=f"refs/heads/{MAIN}")
+    p.add_argument("--remote-sha")
+    p.set_defaults(func=cmd_gate)
+
+    p = sub.add_parser("carry", help="release only: HEAD keeps the results of --from if just the version files changed")
+    p.add_argument("--from", dest="src", required=True)
+    p.set_defaults(func=cmd_carry)
+
+    p = sub.add_parser("doctor", help="hooks installed, tools present")
+    p.set_defaults(func=cmd_doctor)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    configure_logging()
+    args = build_parser().parse_args(argv)
+    try:
+        return args.func(args)
+    except CheckError as exc:
+        logger.error(str(exc))
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

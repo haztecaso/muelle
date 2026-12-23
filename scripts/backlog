@@ -1,0 +1,936 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.14"
+# dependencies = ["loguru>=0.7", "pydantic>=2.11"]
+#
+# [tool.ty.environment]
+# root = ["."]  # sibling modules (_common.py)
+# ///
+"""Markdown backlog of muelle: ideas, bugs, notes and explorations as files.
+
+Layout (the folder is the state of an item)::
+
+    backlog/inbox/NNN-slug.md      captured, waiting for triage
+    backlog/open/NNN-slug.md        accepted, waiting for a change
+    backlog/closed/NNN-slug.md     done (`closed = "implemented"`) or dropped (`closed = "discarded"`)
+
+Items are referred to by their three digit number (`007`), never by name. In
+frontmatter the number is a plain integer. A change links the items it resolves
+in the frontmatter of its `plan.md`:
+
+    backlog = [7, 12]          # may be empty
+
+Whether an item is in progress or finished is derived from the plans: an item
+listed by a plan under `openspec/changes/` is active, one listed by a plan under
+`openspec/changes/archive/` is done. `sync` moves the folders to match.
+
+Frontmatter is TOML between `+++` lines, validated with pydantic models (`ItemMeta`, `PlanMeta`).
+
+Body: markdown. `[[007]]` links to another item (anywhere in the text, outside code);
+`check` rejects links to items that do not exist and `show` lists links both ways. An
+optional last section `## Comments` holds dated comments, each under a heading with a
+UTC timestamp (`scripts/backlog comment` adds one)::
+
+    ## Comments
+
+    ### 2026-12-10T14:03:00Z
+
+    Text of the comment. Inside comments use headings of level 4 or deeper.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import itertools
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Annotated, Any, Literal, get_args
+
+from loguru import logger
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
+
+from _common import ScriptError, configure_logging
+
+ROOT = Path(__file__).resolve().parent.parent
+BACKLOG = ROOT / "backlog"
+CHANGES = ROOT / "openspec" / "changes"
+FENCE = "+++"
+
+State = Literal["inbox", "open", "closed"]
+ItemType = Literal["bug", "idea", "task", "note", "exploration", "epic"]
+Origin = Literal["explore", "manual", "bug-report"]
+Reason = Literal["implemented", "discarded"]
+ItemId = Annotated[int, Field(strict=True, ge=1, le=999)]
+
+STATES: tuple[str, ...] = get_args(State)
+TYPES: tuple[str, ...] = get_args(ItemType)
+ORIGINS: tuple[str, ...] = get_args(Origin)
+REASONS: tuple[str, ...] = get_args(Reason)
+LINK_RE = re.compile(r"\[\[(\d{3})\]\]")
+COMMENTS_HEADING = "## Comments"
+STAMP_RE = re.compile(r"^### (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\s*$")
+FENCE_RE = re.compile(r"^\s*(```|~~~)")
+LABEL_RE = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
+NAME_RE = re.compile(r"^(\d{3})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
+
+
+class BacklogError(ScriptError):
+    """A user-facing failure: logged without a traceback."""
+
+
+def num(item_id: int) -> str:
+    return f"{item_id:03d}"
+
+
+# frontmatter ---------------------------------------------------------------------
+
+
+def split_frontmatter(text: str) -> tuple[str | None, str]:
+    """Split `+++` fenced frontmatter from the body; None when there is no frontmatter."""
+    lines = text.split("\n")
+    if lines[0].strip() != FENCE:
+        return None, text
+    for i, line in enumerate(lines[1:], start=1):
+        if line.strip() == FENCE:
+            return "\n".join(lines[1:i]), "\n".join(lines[i + 1 :])
+    raise BacklogError(f"frontmatter is not closed with `{FENCE}`")
+
+
+def load_toml(raw: str) -> dict[str, Any]:
+    try:
+        return tomllib.loads(raw)
+    except tomllib.TOMLDecodeError as exc:
+        raise BacklogError(f"invalid TOML in the frontmatter: {exc}") from exc
+
+
+def _toml_value(value: Any) -> str:
+    match value:
+        case bool():
+            return "true" if value else "false"
+        case int():
+            return str(value)
+        case datetime.date():
+            return value.isoformat()
+        case str():
+            return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
+        case list():
+            return "[" + ", ".join(_toml_value(v) for v in value) + "]"
+    raise BacklogError(f"cannot write {value!r} to the frontmatter")
+
+
+def dump_toml(data: dict[str, Any], width: int = 120) -> str:
+    """Frontmatter as TOML: a list on one line when it fits in `width`, one entry per line otherwise."""
+    lines = []
+    for key, value in data.items():
+        line = f"{key} = {_toml_value(value)}"
+        if isinstance(value, list) and len(line) > width:
+            entries = "".join(f"    {_toml_value(v)},\n" for v in value)
+            line = f"{key} = [\n{entries}]"
+        lines.append(line + "\n")
+    return "".join(lines)
+
+
+def describe(error: ValidationError) -> str:
+    parts = []
+    for issue in error.errors():
+        where = ".".join(str(p) for p in issue["loc"]) or "frontmatter"
+        parts.append(f"{where}: {issue['msg']}")
+    return "; ".join(parts)
+
+
+# models --------------------------------------------------------------------------
+
+
+class ItemMeta(BaseModel):
+    """Frontmatter of a backlog item. Unknown keys are rejected to catch typos."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    type: ItemType
+    origin: Origin = "manual"
+    created: datetime.date
+    blocked_by: list[ItemId] = []
+    labels: list[Annotated[str, StringConstraints(pattern=LABEL_RE)]] = []
+    github: Annotated[int, Field(strict=True, ge=1)] | None = None  # issue this item was imported from
+    prs: list[Annotated[int, Field(strict=True, ge=1)]] = []  # pull requests that resolved it (history)
+    closed: Reason | None = None
+    closed_at: datetime.date | None = None
+
+    @model_validator(mode="after")
+    def _closed_pair(self) -> ItemMeta:
+        if (self.closed is None) != (self.closed_at is None):
+            raise ValueError("`closed` and `closed_at` go together")
+        return self
+
+
+class PlanMeta(BaseModel):
+    """The part of a plan.md frontmatter that the backlog cares about."""
+
+    model_config = ConfigDict(extra="allow", frozen=True)
+
+    backlog: list[ItemId] | None = None  # None: the key is missing
+
+
+@dataclass(frozen=True)
+class Comment:
+    at: datetime.datetime
+    text: str
+
+
+def _outside_code(text: str) -> str:
+    """The text without fenced code blocks and inline code, where `[[007]]` is just an example."""
+    kept: list[str] = []
+    fenced = False
+    for line in text.split("\n"):
+        if FENCE_RE.match(line):
+            fenced = not fenced
+        elif not fenced:
+            kept.append(re.sub(r"`[^`]*`", "", line))
+    return "\n".join(kept)
+
+
+def split_comments(body: str) -> tuple[str, list[Comment]]:
+    """Split the description from the `## Comments` section (the last one outside code) and parse it."""
+    lines = body.split("\n")
+    fenced = False
+    start: int | None = None
+    for i, line in enumerate(lines):
+        if FENCE_RE.match(line):
+            fenced = not fenced
+        elif not fenced and line.rstrip() == COMMENTS_HEADING:
+            start = i
+    if start is None:
+        return body, []
+    comments: list[Comment] = []
+    current: list[str] | None = None
+    stamp: datetime.datetime | None = None
+    fenced = False
+
+    def close() -> None:
+        if stamp is not None and current is not None:
+            comments.append(Comment(stamp, "\n".join(current).strip()))
+
+    for line in lines[start + 1 :]:
+        if FENCE_RE.match(line):
+            fenced = not fenced
+        heading = not fenced and re.match(r"^#{1,3} ", line)
+        if heading:
+            match = STAMP_RE.match(line)
+            if not match:
+                raise BacklogError(
+                    f"comment headings are `### YYYY-MM-DDTHH:MM:SSZ` (UTC), found {line!r}; "
+                    "use level 4 or deeper headings inside a comment"
+                )
+            try:
+                when = datetime.datetime.strptime(match.group(1), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.UTC)
+            except ValueError as exc:
+                raise BacklogError(f"invalid comment timestamp {match.group(1)!r}") from exc
+            close()
+            stamp, current = when, []
+        elif current is not None:
+            current.append(line)
+        elif line.strip():
+            raise BacklogError(f"text between `{COMMENTS_HEADING}` and the first comment heading")
+    close()
+    for before, after in itertools.pairwise(comments):
+        if after.at < before.at:
+            raise BacklogError(f"comments are not in chronological order at {after.at:%Y-%m-%dT%H:%M:%SZ}")
+    return "\n".join(lines[:start]).rstrip() + "\n", comments
+
+
+@dataclass
+class Item:
+    id: int
+    state: str
+    path: Path
+    meta: ItemMeta
+    body: str
+    comments: list[Comment] = field(default_factory=list)
+    links: set[int] = field(default_factory=set)  # items linked with [[NNN]] in the text
+
+    @property
+    def rel(self) -> Path:
+        return self.path.relative_to(ROOT)
+
+
+@dataclass
+class Plan:
+    change: str
+    archived: bool
+    path: Path
+    backlog: list[int] | None
+
+    @property
+    def rel(self) -> Path:
+        return self.path.relative_to(ROOT)
+
+
+@dataclass
+class Loaded:
+    items: list[Item] = field(default_factory=list)
+    plans: list[Plan] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+    broken: set[int] = field(default_factory=set)  # ids of files that failed to load
+
+    def by_id(self) -> dict[int, Item]:
+        return {item.id: item for item in self.items}
+
+
+def _parse[M: BaseModel](path: Path, model: type[M]) -> tuple[M, str]:
+    raw, body = split_frontmatter(path.read_text())
+    if raw is None:
+        raise BacklogError(f"missing frontmatter (a TOML block between `{FENCE}` lines)")
+    try:
+        return model.model_validate(load_toml(raw)), body
+    except ValidationError as exc:
+        raise BacklogError(describe(exc)) from exc
+
+
+def load() -> Loaded:
+    loaded = Loaded()
+    seen: dict[int, Path] = {}
+    for state in STATES:
+        folder = BACKLOG / state
+        for path in sorted(folder.glob("*.md")) if folder.is_dir() else []:
+            rel = path.relative_to(ROOT)
+            match = NAME_RE.match(path.name)
+            if not match:
+                loaded.errors.append(f"{rel}: name must be `NNN-slug.md` (three digits, lowercase slug)")
+                continue
+            item_id = int(match.group(1))
+            if item_id in seen:
+                loaded.errors.append(f"{rel}: id {num(item_id)} is also used by {seen[item_id].relative_to(ROOT)}")
+                loaded.broken.add(item_id)
+                continue
+            seen[item_id] = path
+            try:
+                meta, body = _parse(path, ItemMeta)
+            except BacklogError as exc:
+                loaded.errors.append(f"{rel}: {exc}")
+                loaded.broken.add(item_id)
+                continue
+            try:
+                description, comments = split_comments(body)
+            except BacklogError as exc:
+                loaded.errors.append(f"{rel}: {exc}")
+                loaded.broken.add(item_id)
+                continue
+            text = _outside_code(description + "\n" + "\n".join(c.text for c in comments))
+            links = {int(n) for n in LINK_RE.findall(text)}
+            loaded.items.append(Item(item_id, state, path, meta, body, comments, links))
+
+    candidates: list[tuple[Path, bool]] = []
+    if CHANGES.is_dir():
+        candidates = [(p, False) for p in sorted(CHANGES.glob("*/plan.md")) if p.parent.name != "archive"]
+        candidates += [(p, True) for p in sorted((CHANGES / "archive").glob("*/plan.md"))]
+    for path, archived in candidates:
+        try:
+            meta, _ = _parse(path, PlanMeta)
+        except BacklogError as exc:
+            loaded.errors.append(f"{path.relative_to(ROOT)}: {exc}")
+            continue
+        loaded.plans.append(Plan(path.parent.name, archived, path, meta.backlog))
+    return loaded
+
+
+def normalize_id(raw: str) -> int:
+    if not raw.isdigit() or not 0 < int(raw) < 1000:
+        raise BacklogError(f"invalid item number {raw!r}: use up to three digits, e.g. 7 or 007")
+    return int(raw)
+
+
+def find_item(loaded: Loaded, raw: str) -> Item:
+    item_id = normalize_id(raw)
+    for item in loaded.items:
+        if item.id == item_id:
+            return item
+    hint = " (it has errors, run `check`)" if item_id in loaded.broken else ""
+    raise BacklogError(f"no backlog item {num(item_id)}{hint}")
+
+
+# validation ----------------------------------------------------------------------
+
+
+def validate(loaded: Loaded) -> tuple[list[str], list[str]]:
+    """Return (errors, warnings) about the links between items and the plans that cite them."""
+    errors = list(loaded.errors)
+    warnings: list[str] = []
+    by_id = loaded.by_id()
+
+    for item in loaded.items:
+        meta = item.meta
+        for dep in meta.blocked_by:
+            if dep == item.id:
+                errors.append(f"{item.rel}: blocked by itself")
+            elif dep not in by_id and dep not in loaded.broken:
+                errors.append(f"{item.rel}: `blocked_by` refers to unknown item {num(dep)}")
+        for ref in sorted(item.links):
+            if ref not in by_id and ref not in loaded.broken:
+                errors.append(f"{item.rel}: links to unknown item [[{num(ref)}]]")
+        if item.state == "closed" and meta.closed is None:
+            errors.append(f'{item.rel}: closed items need `closed = "implemented"|"discarded"` and `closed_at`')
+        elif item.state != "closed" and meta.closed is not None:
+            errors.append(f"{item.rel}: only items in backlog/closed carry `closed`")
+
+    errors.extend(_cycles(by_id))
+
+    for plan in loaded.plans:
+        for ref in plan.backlog or []:
+            item = by_id.get(ref)
+            if item is None:
+                if ref not in loaded.broken:
+                    errors.append(f"{plan.rel}: `backlog` cites unknown item {num(ref)}")
+            elif item.meta.closed == "discarded":
+                errors.append(f"{plan.rel}: cites item {num(ref)}, which was discarded")
+            elif plan.archived and item.state != "closed":
+                errors.append(f"{plan.rel}: archived change cites {num(ref)}, which is still {item.state} (run `sync`)")
+            elif not plan.archived and item.state == "closed":
+                errors.append(f"{plan.rel}: active change cites {num(ref)}, which is already closed")
+            elif not plan.archived and item.state == "inbox":
+                warnings.append(f"{plan.rel}: cites {num(ref)}, still in inbox (run `triage` or `sync`)")
+    return errors, warnings
+
+
+def _cycles(by_id: dict[int, Item]) -> list[str]:
+    errors: list[str] = []
+    done: set[int] = set()
+
+    def visit(node: int, stack: list[int]) -> None:
+        if node in stack:
+            cycle = [*stack[stack.index(node) :], node]
+            errors.append("blocked_by cycle: " + " -> ".join(num(n) for n in cycle))
+            return
+        if node in done or node not in by_id:
+            return
+        for dep in by_id[node].meta.blocked_by:
+            visit(dep, [*stack, node])
+        done.add(node)
+
+    for item_id in sorted(by_id):
+        visit(item_id, [])
+    return errors
+
+
+def check_change(name: str, loaded: Loaded) -> tuple[list[str], list[str]]:
+    """Checks that only make sense for one active change, before implementing it."""
+    matches = [p for p in loaded.plans if not p.archived and p.change == name]
+    if not matches:
+        return [f"no valid plan.md for the active change {name!r}"], []
+    plan = matches[0]
+    if plan.backlog is None:
+        return [f"{plan.rel}: missing `backlog` in the frontmatter (use `backlog = []` for none)"], []
+    warnings: list[str] = []
+    if not plan.backlog:
+        warnings.append(f"{plan.rel}: `backlog = []`, the change resolves no backlog item")
+    by_id = loaded.by_id()
+    for ref in plan.backlog:
+        item = by_id.get(ref)
+        if item is not None:
+            blockers = [d for d in item.meta.blocked_by if d in by_id and by_id[d].state != "closed"]
+            if blockers:
+                warnings.append(f"item {num(ref)} is blocked by open item(s) {', '.join(num(b) for b in blockers)}")
+    return [], warnings
+
+
+# commands ------------------------------------------------------------------------
+
+
+def _report(errors: list[str], warnings: list[str], strict: bool = False) -> int:
+    for message in warnings:
+        logger.warning(message)
+    for message in errors:
+        logger.error(message)
+    return 1 if errors or (strict and warnings) else 0
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    loaded = load()
+    errors, warnings = validate(loaded)
+    if args.change:
+        change_errors, change_warnings = check_change(args.change, loaded)
+        errors += change_errors
+        warnings += change_warnings
+    status = _report(errors, warnings, args.strict)
+    if status == 0:
+        logger.info(f"backlog ok ({len(loaded.items)} items, {len(loaded.plans)} plans)")
+    return status
+
+
+def _derived(item: Item, plans: list[Plan]) -> str:
+    if item.state == "closed":
+        return str(item.meta.closed)
+    if any(item.id in (p.backlog or []) for p in plans if not p.archived):
+        return f"{item.state}, active"
+    return item.state
+
+
+def _record(item: Item, plans: list[Plan]) -> dict[str, Any]:
+    """An item as plain data, for `--json`: its frontmatter plus the derived status and the path."""
+    meta = item.meta
+    return {
+        "id": item.id,
+        "state": item.state,
+        "status": _derived(item, plans),
+        "type": meta.type,
+        "origin": meta.origin,
+        "title": meta.title,
+        "created": meta.created.isoformat(),
+        "blocked_by": meta.blocked_by,
+        "labels": meta.labels,
+        "github": meta.github,
+        "prs": meta.prs,
+        "closed": meta.closed,
+        "closed_at": meta.closed_at.isoformat() if meta.closed_at else None,
+        "path": str(item.rel),
+    }
+
+
+def _dump_json(data: Any) -> None:
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def _selected(loaded: Loaded, args: argparse.Namespace) -> list[Item]:
+    """Items that pass the --state, --type and --all filters of `list` and `search`, by number."""
+    items = []
+    for item in sorted(loaded.items, key=lambda i: i.id):
+        if args.state and item.state != args.state:
+            continue
+        if item.state == "closed" and not (args.all or args.state == "closed"):
+            continue
+        if args.type and item.meta.type != args.type:
+            continue
+        items.append(item)
+    return items
+
+
+def _print_rows(items: list[Item], plans: list[Plan], snippets: dict[int, str] | None = None) -> None:
+    for item in items:
+        blocked = item.meta.blocked_by
+        suffix = f"  (blocked by {', '.join(num(b) for b in blocked)})" if blocked else ""
+        print(f"{num(item.id)}  {_derived(item, plans):<16} {item.meta.type:<11} {item.meta.title}{suffix}")
+        if snippets and item.id in snippets:
+            print(f"     {snippets[item.id]}")
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    loaded = load()
+    if loaded.errors:
+        return _report(loaded.errors, []) or 1
+    items = _selected(loaded, args)
+    if args.json:
+        _dump_json([_record(item, loaded.plans) for item in items])
+    elif items:
+        _print_rows(items, loaded.plans)
+    else:
+        print("no items")
+    return 0
+
+
+def _snippet(item: Item, terms: list[str]) -> str:
+    """The first line of the item's text (title excluded) that has one of the terms, shortened."""
+    text = item.body + "\n" + "\n".join(c.text for c in item.comments)
+    for line in text.split("\n"):
+        if any(term in line.lower() for term in terms):
+            line = line.strip()
+            return line if len(line) <= 100 else line[:99] + "…"
+    return ""
+
+
+def cmd_search(args: argparse.Namespace) -> int:
+    """Case-insensitive text search: every word must appear in the title, body or comments."""
+    loaded = load()
+    if loaded.errors:
+        return _report(loaded.errors, []) or 1
+    terms = [t.lower() for t in args.query]
+    hits: list[tuple[bool, Item]] = []
+    for item in _selected(loaded, args):
+        title = item.meta.title.lower()
+        text = title + "\n" + item.body.lower() + "\n" + "\n".join(c.text.lower() for c in item.comments)
+        if all(t in text for t in terms):
+            hits.append((all(t in title for t in terms), item))
+    hits.sort(key=lambda h: (not h[0], h[1].id))  # whole query in the title first
+    items = [item for _, item in hits]
+    if args.json:
+        _dump_json([_record(item, loaded.plans) | {"match": _snippet(item, terms)} for item in items])
+    elif items:
+        _print_rows(items, loaded.plans, {item.id: s for item in items if (s := _snippet(item, terms))})
+    else:
+        print("no items")
+    return 0
+
+
+def cmd_show(args: argparse.Namespace) -> int:
+    loaded = load()
+    item = find_item(loaded, args.id)
+    by_id = loaded.by_id()
+    linked_from = sorted(other.id for other in loaded.items if item.id in other.links)
+    if args.json:
+        description, comments = split_comments(item.body)
+        _dump_json(
+            _record(item, loaded.plans)
+            | {
+                "body": description.strip(),
+                "comments": [{"at": c.at.strftime("%Y-%m-%dT%H:%M:%SZ"), "text": c.text} for c in comments],
+                "links_to": sorted(item.links),
+                "linked_from": linked_from,
+            }
+        )
+        return 0
+    print(f"# {item.rel}\n")
+    print(item.path.read_text())
+    if item.links or linked_from:
+        print("\n---")
+        for label, ids in (("links to", sorted(item.links)), ("linked from", linked_from)):
+            if ids:
+                print(
+                    f"{label}: " + ", ".join(f"{num(i)} {by_id[i].meta.title}" if i in by_id else num(i) for i in ids)
+                )
+    return 0
+
+
+def cmd_comment(args: argparse.Namespace) -> int:
+    """Append a comment, stamped with the current UTC time, to an item."""
+    item = find_item(load(), args.id)
+    if args.body is None:
+        if not _is_tty():
+            raise BacklogError("give the comment with --body (or `-` for stdin): no terminal to open an editor in")
+        scratch = BACKLOG / "comment.md"
+        scratch.write_text("")
+        try:
+            if not _run_editor(scratch):
+                raise BacklogError("the editor did not exit cleanly")
+            text = scratch.read_text()
+        finally:
+            scratch.unlink(missing_ok=True)
+    else:
+        text = sys.stdin.read() if args.body == "-" else args.body
+    text = text.strip()
+    if not text:
+        raise BacklogError("empty comment, nothing added")
+    when = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    current = item.path.read_text().rstrip("\n")
+    header = "" if item.comments else f"\n\n{COMMENTS_HEADING}"
+    updated = f"{current}{header}\n\n### {when}\n\n{text}\n"
+    try:
+        split_comments(split_frontmatter(updated)[1])
+    except BacklogError as exc:
+        raise BacklogError(f"the comment does not fit the format: {exc}") from exc
+    item.path.write_text(updated)
+    logger.info(f"{num(item.id)}: comment added ({when})")
+    return 0
+
+
+def _slug(title: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+    slug = re.sub(r"-{2,}", "-", slug)[:60].strip("-")
+    if not slug:
+        raise BacklogError("the title has no letters or digits to build a name from")
+    return slug
+
+
+def _known_blockers(loaded: Loaded, blocked: list[int]) -> None:
+    unknown = [num(b) for b in blocked if b not in loaded.by_id()]
+    if unknown:
+        raise BacklogError(f"unknown item(s) in blocked_by: {', '.join(unknown)}")
+
+
+def _create(loaded: Loaded, meta: ItemMeta, body: str, slug: str) -> Path:
+    """Write a new item to the inbox with the next free number and return its path."""
+    next_id = max((item.id for item in loaded.items), default=0) + 1
+    if next_id > 999:
+        raise BacklogError("the backlog is full: ids go up to 999")
+    data = meta.model_dump(exclude_none=True)
+    if not meta.blocked_by:
+        del data["blocked_by"]
+    path = BACKLOG / "inbox" / f"{num(next_id)}-{slug}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"{FENCE}\n{dump_toml(data)}{FENCE}\n\n{body.strip()}\n")
+    return path
+
+
+def cmd_new(args: argparse.Namespace) -> int:
+    loaded = load()
+    if loaded.errors:
+        return _report(loaded.errors, []) or 1
+    blocked = [normalize_id(b) for b in args.blocked_by or []]
+    if args.title is None:
+        if args.body is not None:
+            raise BacklogError("--body needs --title (or give neither, to write the item in your editor)")
+        return _new_in_editor(loaded, args.type, args.origin, blocked)
+    _known_blockers(loaded, blocked)
+    try:
+        meta = ItemMeta(
+            title=args.title,
+            type=args.type or "note",
+            origin=args.origin or "manual",
+            created=datetime.date.today(),
+            blocked_by=blocked,
+        )
+    except ValidationError as exc:
+        raise BacklogError(describe(exc)) from exc
+    body = sys.stdin.read() if args.body == "-" else (args.body or "")
+    print(_create(loaded, meta, body, _slug(meta.title)).relative_to(ROOT))
+    return 0
+
+
+# `new` in an editor -----------------------------------------------------------------
+
+PLACEHOLDER = "<!-- Describe it in markdown. This line is removed when the item is saved. -->"
+TEMPLATE = """{fence}
+title = ""  # required, one line; it also names the file
+type = "{type}"  # required: {types}
+{origin}created = {created}
+{blocked}{fence}
+
+{placeholder}
+"""
+
+
+def draft_path() -> Path:
+    """Where `new` without options is written while it is edited."""
+    return BACKLOG / "new.md"
+
+
+def _is_tty() -> bool:
+    return sys.stdin.isatty() and sys.stderr.isatty()
+
+
+def _ask(question: str, choices: str) -> str:
+    """Ask until the answer starts with one of the letters in `choices`; return that letter."""
+    while True:
+        answer = input(f"{question} [{'/'.join(choices)}] ").strip().lower()[:1]
+        if answer in choices:
+            return answer
+
+
+def _run_editor(path: Path) -> bool:
+    editor = os.environ.get("VISUAL") or os.environ.get("EDITOR") or "vi"
+    try:
+        return subprocess.run([*shlex.split(editor), str(path)], check=False).returncode == 0
+    except OSError as exc:
+        logger.error(f"cannot start the editor {editor!r}: {exc}")
+        return False
+
+
+def _new_in_editor(loaded: Loaded, kind: str | None, origin: str | None, blocked: list[int]) -> int:
+    if not _is_tty():
+        raise BacklogError("`new` without options opens your editor and needs a terminal; pass --title otherwise")
+    _known_blockers(loaded, blocked)
+    draft = draft_path()
+    if draft.exists():
+        logger.info(f"continuing the draft left in {draft.relative_to(ROOT)}")
+    else:
+        blocked_line = (
+            f"blocked_by = {blocked}\n" if blocked else "# blocked_by = [3]  # numbers of items to finish first\n"
+        )
+        origin_line = (
+            f'origin = "{origin}"\n' if origin else f'# origin = "manual"  # {" | ".join(ORIGINS)}; default manual\n'
+        )
+        draft.parent.mkdir(parents=True, exist_ok=True)
+        draft.write_text(
+            TEMPLATE.format(
+                fence=FENCE,
+                type=kind or "",
+                origin=origin_line,
+                created=datetime.date.today().isoformat(),
+                blocked=blocked_line,
+                types=" | ".join(TYPES),
+                placeholder=PLACEHOLDER,
+            )
+        )
+    while True:
+        opened = _run_editor(draft)
+        try:
+            if not opened:
+                raise BacklogError("the editor did not exit cleanly")
+            meta, body = _parse(draft, ItemMeta)
+            _known_blockers(loaded, meta.blocked_by)
+            _slug(meta.title)  # a title with no letters cannot name the file
+            break
+        except BacklogError as exc:
+            logger.error(f"{draft.relative_to(ROOT)}: {exc}")
+            if _ask("Edit it again or discard the item?", "ed") == "d":
+                draft.unlink(missing_ok=True)
+                logger.warning("discarded: nothing was saved")
+                return 1
+    body = "\n".join(line for line in body.split("\n") if line.strip() != PLACEHOLDER)
+    path = _create(loaded, meta, body, _slug(meta.title))
+    draft.unlink(missing_ok=True)
+    print(path.relative_to(ROOT))
+    return 0
+
+
+def _move(item: Item, state: str, dry_run: bool = False) -> None:
+    logger.info(f"{num(item.id)}: {item.state} -> {state}")
+    if not dry_run:
+        target = BACKLOG / state / item.path.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(item.path, target)
+
+
+def _triage_one(item: Item, decision: str | None) -> None:
+    if item.state != "inbox":
+        raise BacklogError(f"item {num(item.id)} is in {item.state}, only inbox items can be triaged")
+    if decision is None:
+        print(f"\n{item.rel}\n")
+        print(item.path.read_text())
+        answer = _ask(f"{num(item.id)}: open it, discard it or skip?", "ods")
+        decision = {"o": "open", "d": "discard", "s": "skip"}[answer]
+    if decision == "open":
+        _move(item, "open")
+    elif decision == "discard":
+        _close(item, "discarded")
+    else:
+        logger.info(f"{num(item.id)}: skipped")
+
+
+def cmd_triage(args: argparse.Namespace) -> int:
+    """Decide what happens to inbox items: open them (accept) or discard them."""
+    decision = "open" if args.open else "discard" if args.discard else None
+    loaded = load()
+    if args.id:
+        _triage_one(find_item(loaded, args.id), decision)
+        return 0
+    if decision:
+        raise BacklogError("--open and --discard need an item number")
+    pending = [item for item in loaded.items if item.state == "inbox"]
+    if not pending:
+        logger.info("the inbox is empty")
+        return 0
+    if not _is_tty():
+        raise BacklogError("triaging the whole inbox is interactive and needs a terminal; give an item number")
+    for item in pending:
+        _triage_one(item, None)
+    return 0
+
+
+def _close(item: Item, reason: Reason, dry_run: bool = False) -> None:
+    if item.state == "closed":
+        raise BacklogError(f"item {num(item.id)} is already closed")
+    raw, body = split_frontmatter(item.path.read_text())
+    if raw is None:
+        raise BacklogError(f"{item.rel} has no frontmatter")
+    data = load_toml(raw)
+    data["closed"] = reason
+    data["closed_at"] = datetime.date.today()
+    ItemMeta.model_validate(data)
+    if not dry_run:
+        item.path.write_text(f"{FENCE}\n{dump_toml(data)}{FENCE}\n{body}")
+    _move(item, "closed", dry_run)
+
+
+def cmd_close(args: argparse.Namespace) -> int:
+    _close(find_item(load(), args.id), args.reason)
+    return 0
+
+
+def cmd_sync(args: argparse.Namespace) -> int:
+    loaded = load()
+    if loaded.errors:
+        return _report(loaded.errors, []) or 1
+    archived = {ref for p in loaded.plans if p.archived for ref in p.backlog or []}
+    active = {ref for p in loaded.plans if not p.archived for ref in p.backlog or []}
+    changed = 0
+    for item in loaded.items:
+        if item.id in archived and item.state != "closed":
+            _close(item, "implemented", args.dry_run)
+            changed += 1
+        elif item.id in active and item.state == "inbox":
+            _move(item, "open", args.dry_run)
+            changed += 1
+    if not changed:
+        logger.info("backlog already in sync")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="backlog", description=(__doc__ or "").split("\n\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser(
+        "new",
+        help="capture an item in the inbox and print its path; with no --title it opens $EDITOR on a template",
+    )
+    p.add_argument("--title", help="without it, the item is written in your editor (backlog/new.md)")
+    p.add_argument("--type", choices=TYPES, help="default: note")
+    p.add_argument("--origin", choices=ORIGINS, help="default: manual")
+    p.add_argument("--blocked-by", nargs="+", metavar="ID")
+    p.add_argument("--body", help="markdown body, or `-` to read it from stdin")
+    p.set_defaults(func=cmd_new)
+
+    p = sub.add_parser("list", help="list items (closed ones only with --all or --state closed)")
+    p.add_argument("--state", choices=STATES)
+    p.add_argument("--type", choices=TYPES)
+    p.add_argument("--all", action="store_true")
+    p.add_argument("--json", action="store_true", help="print a JSON array instead of the table")
+    p.set_defaults(func=cmd_list)
+
+    p = sub.add_parser(
+        "search",
+        help="find items whose title, body or comments contain every word (case-insensitive); title matches first",
+    )
+    p.add_argument("query", nargs="+", metavar="WORD")
+    p.add_argument("--state", choices=STATES)
+    p.add_argument("--type", choices=TYPES)
+    p.add_argument("--all", action="store_true", help="include closed items")
+    p.add_argument("--json", action="store_true", help="print a JSON array, each item with its `match` line")
+    p.set_defaults(func=cmd_search)
+
+    p = sub.add_parser("show", help="print an item")
+    p.add_argument("id")
+    p.add_argument("--json", action="store_true", help="print the item as JSON: metadata, body, comments, links")
+    p.set_defaults(func=cmd_show)
+
+    p = sub.add_parser("comment", help="add a timestamped comment to an item (--body, `-` for stdin, or an editor)")
+    p.add_argument("id")
+    p.add_argument("--body", help="the comment in markdown, or `-` to read it from stdin")
+    p.set_defaults(func=cmd_comment)
+
+    p = sub.add_parser(
+        "triage",
+        help="decide inbox items: open (accept) or discard; with no number, go through the whole inbox",
+    )
+    p.add_argument("id", nargs="?")
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("--open", action="store_true", help="accept the item")
+    group.add_argument("--discard", action="store_true", help="close it as discarded")
+    p.set_defaults(func=cmd_triage)
+
+    p = sub.add_parser("close", help="close an open item with a reason (to discard an inbox item, use triage)")
+    p.add_argument("id")
+    p.add_argument("--reason", choices=REASONS, required=True)
+    p.set_defaults(func=cmd_close)
+
+    p = sub.add_parser("sync", help="move items to match the plans: archived -> closed, active -> open")
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(func=cmd_sync)
+
+    p = sub.add_parser("check", help="validate items, links and plans")
+    p.add_argument("--change", help="also check the plan of this active change before applying it")
+    p.add_argument("--strict", action="store_true", help="warnings fail too")
+    p.set_defaults(func=cmd_check)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    configure_logging()
+    args = build_parser().parse_args(argv)
+    try:
+        return args.func(args)
+    except BacklogError as exc:
+        logger.error(str(exc))
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
