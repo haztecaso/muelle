@@ -5,6 +5,8 @@ origin = "explore"
 created = 2026-12-17
 labels = []
 prs = []
+closed = "implemented"
+closed_at = 2026-12-23
 +++
 
 Split from [[046]] so that it can be fixed on its own. Capabilities: `deploy/deploy-protocol`, `deploy/environments`.

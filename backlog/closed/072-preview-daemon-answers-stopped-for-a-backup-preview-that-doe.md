@@ -5,6 +5,8 @@ origin = "explore"
 created = 2026-12-23
 labels = []
 prs = []
+closed = "implemented"
+closed_at = 2026-12-23
 +++
 
 Split from [[051]] so that it can be fixed on its own. Capability: `previews/backup-previews`.

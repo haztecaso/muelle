@@ -5,6 +5,8 @@ origin = "explore"
 created = 2026-12-17
 labels = []
 prs = []
+closed = "implemented"
+closed_at = 2026-12-23
 +++
 
 Found while checking the specs against the code. Capabilities: `sites/wordpress-hosting`. The spec derives `appName` only for a second-to-last label of lowercase letters and digits, and names the database after `appName` only when it is letters, digits and underscores; the hyphenated case is left out until fixed.
