@@ -115,6 +115,7 @@
         wordpress.sites.blog = {
           domain = "wp.test";
           caching.enable = true;
+          headers.X-Muelle-Test = "wp";
           backup.maintenanceMode = "full";
         };
         # a local repository: no secrets, no SSH
@@ -325,6 +326,14 @@
         machine.succeed("install -d /var/www/wordpress/wp.test/wp-content/uploads && echo '<?php echo 1;' > /var/www/wordpress/wp.test/wp-content/uploads/x.php")
         machine.succeed(f"{wp} -o /dev/null -w '%{{http_code}}' https://wp.test/wp-content/uploads/x.php | grep 403")
         machine.succeed(f"{wp} -o /dev/null -w '%{{http_code}}' https://wp.test/wp-config.php | grep 403")
+        # core includes are denied; plugin PHP is run; the TinyMCE loader is not denied
+        machine.succeed("install -d /var/www/wordpress/wp.test/wp-includes /var/www/wordpress/wp.test/wp-content/plugins/form && echo '<?php echo 1;' | tee /var/www/wordpress/wp.test/wp-includes/probe.php /var/www/wordpress/wp.test/wp-content/plugins/form/submit.php")
+        machine.succeed(f"{wp} -o /dev/null -w '%{{http_code}}' https://wp.test/wp-includes/probe.php | grep 403")
+        machine.succeed(f"{wp} -o /dev/null -w '%{{http_code}}' https://wp.test/wp-content/plugins/form/submit.php | grep 200")
+        # images carry the site's headers and are shareable by caches
+        machine.succeed("echo x > /var/www/wordpress/wp.test/wp-content/uploads/a.png")
+        machine.succeed(f"{wp} -s -o /dev/null -D - https://wp.test/wp-content/uploads/a.png | grep -i 'x-muelle-test: wp'")
+        machine.fail(f"{wp} -s -o /dev/null -D - https://wp.test/wp-content/uploads/a.png | grep -i 'cache-control:.*private'")
         # without wp-config.php, / redirects: cached like any page, then purged
         # from the host itself
         cache = f"{wp} -s -o /dev/null -D - https://wp.test/ | grep -i x-fastcgi-cache"
@@ -332,6 +341,15 @@
         machine.succeed(f"{cache} | grep -i hit")
         machine.succeed(f"{wp} -o /dev/null -w '%{{http_code}}' https://wp.test/purge/ | grep 200")
         machine.succeed(f"{cache} | grep -i miss")
+        # purge also from IPv6 loopback
+        machine.succeed("curl -sk --resolve 'wp.test:443:[::1]' -o /dev/null -w '%{http_code}' https://wp.test/purge/ | grep 200")
+        # only a path that starts with /purge/ is the purge location
+        machine.fail(f"{wp} -o /dev/null -w '%{{http_code}}' https://wp.test/blog/purge/x | grep 403")
+        # a response that sets a cookie is never cached
+        machine.succeed("echo '<?php setcookie(\"visitor\", \"1\"); echo 1;' > /var/www/wordpress/wp.test/cookie.php")
+        for _ in range(2):
+            machine.succeed(f"{wp} -s -o /dev/null -D - https://wp.test/cookie.php | grep -i set-cookie")
+            machine.fail(f"{wp} -s -o /dev/null -D - https://wp.test/cookie.php | grep -i 'x-fastcgi-cache: hit'")
         # wp-config.php private to the site's user, also when the directory above
         # root belongs to another (non-root) user: tmpfiles would refuse to cross it
         machine.succeed("chown nobody /var/www/wordpress")
@@ -369,6 +387,18 @@
         out = machine.succeed(f"{wp} eval 'echo (defined(\"DISALLOW_FILE_EDIT\") ? \"edit\" : \"no\") . \"|\" . (defined(\"DISALLOW_FILE_MODS\") ? \"mods\" : \"nomods\");'")
         # wp-cli prints PHP deprecation notices to stdout: the answer is the last line
         assert out.strip().splitlines()[-1] == "edit|nomods", out
+        # the unit runs as the site's user and every hour: a deleted link comes back
+        mu = f"{root}/wp-content/mu-plugins"
+        machine.succeed("systemctl cat muelle-wp-mu-plugins-wpwp.service | grep -x 'User=wpwp'")
+        machine.succeed("systemctl list-timers --all | grep muelle-wp-mu-plugins-wpwp.timer")
+        machine.succeed(f"rm {mu}/muelle-file-mods.php")
+        machine.succeed("systemctl start muelle-wp-mu-plugins-wpwp.service")
+        machine.succeed(f"test -L {mu}/muelle-file-mods.php")
+        # a link planted in place of mu-plugins, to a directory the site's user cannot write
+        machine.succeed(f"install -d -m 700 /root/elsewhere && mv {mu} {mu}.real && ln -s /root/elsewhere {mu}")
+        machine.fail("systemctl start muelle-wp-mu-plugins-wpwp.service")
+        machine.succeed("test -z \"$(ls -A /root/elsewhere)\"")
+        machine.succeed(f"rm {mu} && mv {mu}.real {mu} && systemctl start muelle-wp-mu-plugins-wpwp.service")
         machine.succeed("systemctl is-active muelle-site-blog.socket")
         out = json.loads(machine.succeed("muelle inventory blog --refresh"))
         inv = out["blog"]
@@ -391,7 +421,8 @@
         # only the muelle group may connect; only whitelisted actions run
         sock = "UNIX-CONNECT:/run/muelle/site/blog.sock"
         machine.fail(f"echo '{{\"action\": \"inventory\"}}' | runuser -u nobody -- socat - {sock}")
-        resp = json.loads(machine.succeed(f"echo '{{\"action\": \"rm\"}}' | runuser -u muelle -- socat - {sock}"))
+        # -t: socat gives up 0.5s after its input ends, before the helper has started Python
+        resp = json.loads(machine.succeed(f"echo '{{\"action\": \"rm\"}}' | runuser -u muelle -- socat -t 30 - {sock}"))
         assert resp == {"ok": False, "error": "unknown action 'rm'"}, resp
 
     with subtest("site backup"):

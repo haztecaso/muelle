@@ -5,6 +5,8 @@ origin = "explore"
 created = 2026-12-17
 labels = []
 prs = []
+closed = "implemented"
+closed_at = 2026-12-23
 +++
 
 Found while checking the specs against the code. Capabilities: `sites/wordpress-hosting`, `sites/wordpress-hardening`. Each point is not promised by the specs until fixed or decided.

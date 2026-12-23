@@ -78,12 +78,13 @@ Default `true`. Anonymous visitors cannot list users: `/wp-json/wp/v2/users`,
 404. Logged-in users see no difference. The rest of the REST API stays open:
 themes, form plugins and oEmbed use it without a session.
 
-A unit links this must-use plugin from the nix store into
-`wp-content/mu-plugins` on each switch, so a deleted or edited link is
-restored, and removed again if the option is turned off. When it changes
-anything it also empties the site's page cache (`caching.enable`): without
-that, nginx keeps serving the cached `200` of `/wp-json/wp/v2/users` for as
-long as `caching.time`.
+A unit, run as the site's user, links this must-use plugin from the nix
+store into `wp-content/mu-plugins` at boot, every hour and when the options
+change, so a deleted or edited link is restored within the hour (and so is
+WordPress installed after the boot), and removed again if the option is turned
+off. When it changes anything it also empties the site's page cache
+(`caching.enable`): without that, nginx keeps serving the cached `200` of
+`/wp-json/wp/v2/users` for as long as `caching.time`.
 
 ### File edits and mods (`hardening.disableFileEdit`, `hardening.disableFileMods`)
 

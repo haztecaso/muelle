@@ -82,7 +82,7 @@ let
             fastcgi_cache_valid ${cacheStatus s} ${s.caching.time};
             fastcgi_cache_bypass $skip_cache;
             fastcgi_no_cache $skip_cache;
-            fastcgi_ignore_headers Cache-Control Expires Set-Cookie;
+            fastcgi_ignore_headers Cache-Control Expires;
           ''}
         '';
         # nginx tries regex locations in order, and NixOS sorts them by
@@ -93,7 +93,16 @@ let
             deny all;
           '';
         };
-        "~* /(?:uploads|files|wp-content|wp-includes|akismet)/.*\\.php$" = {
+        # PHP where WordPress writes is never run; plugins and themes keep
+        # their entry points
+        "~* /(?:uploads|files|cache|upgrade)/.*\\.php$" = {
+          priority = 900;
+          extraConfig = ''
+            deny all;
+          '';
+        };
+        # core includes are never requested directly, except the TinyMCE loader
+        "~* ^/wp-includes/(?!js/tinymce/wp-tinymce\\.php$).*\\.php$" = {
           priority = 900;
           extraConfig = ''
             deny all;
@@ -117,23 +126,24 @@ let
           access_log off;
         '';
         # static assets
-        "~* \\.(js|css|ico)$".extraConfig = ''
+        "~* \\.(js|css|ico|avif|svg|woff2?)$".extraConfig = ''
           expires max;
           log_not_found off;
         '';
         # Converter for Media plugin: WebP/AVIF from uploads-webpc/, else the original
+        # (add_header here hides the server-level ones: the site's are repeated)
         "~* ^/wp-content/(?<path>.+)\\.(?<ext>jpe?g|png|gif|webp)$".extraConfig = ''
           add_header Vary Accept;
-          add_header Cache-Control "private";
           expires 365d;
           try_files
             /wp-content/uploads-webpc/$path.$ext$ext_avif
             /wp-content/uploads-webpc/$path.$ext$ext_webp
             $uri =404;
-        '';
+        ''
+        + headers.render s.headers;
       }
       // lib.optionalAttrs s.caching.enable {
-        "~ /purge(/.*)".extraConfig = purge s ''"$scheme$host$1"'';
+        "~ ^/purge(/.*)".extraConfig = purge s ''"$scheme$host$1"'';
         "/purgeall".extraConfig = purge s ''"*"'';
       };
     };
@@ -142,10 +152,11 @@ let
   # 200, plus 301 and 302 unless excluded
   cacheStatus = s: "200" + lib.optionalString (!s.caching.excludeRedirects) " 301 302";
 
-  # purging is allowed from the host itself only
+  # purging is allowed from the host itself only (loopback or its own address)
   purge = s: key: ''
     set $allow_purge 0;
     if ($remote_addr = 127.0.0.1) { set $allow_purge 1; }
+    if ($remote_addr = "::1") { set $allow_purge 1; }
     if ($remote_addr = $server_addr) { set $allow_purge 1; }
     if ($allow_purge = 0) { return 403; }
     fastcgi_cache_purge ${s.appName} ${key};

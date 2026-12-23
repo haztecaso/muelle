@@ -5,6 +5,8 @@ origin = "explore"
 created = 2026-12-17
 labels = []
 prs = []
+closed = "implemented"
+closed_at = 2026-12-23
 +++
 
 Found while checking the specs against the code. Capability: `sites/wordpress-hardening` (managed must-use plugins). The spec says the plugins are linked "when the host boots, when the options change and when its unit is restarted"; docs and comments claim "on every activation".

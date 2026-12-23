@@ -67,12 +67,22 @@ The system SHALL declare for each site an HTTPS-only vhost for its `domain` root
 - **THEN** WordPress's setup page is answered through PHP
 
 ### Requirement: Static assets and converted images are cached by browsers
-The system SHALL send long expiry for `.js`, `.css` and `.ico` files and 365 days for images under `wp-content`, serving a WebP or AVIF copy from `wp-content/uploads-webpc` when the visitor accepts the format and the copy exists, otherwise the original, with `Vary: Accept`.
+The system SHALL send long expiry for `.js`, `.css`, `.ico`, `.avif`, `.svg`, `.woff` and `.woff2` files and 365 days, shareable by caches, for images under `wp-content`, serving a WebP or AVIF copy from `wp-content/uploads-webpc` when the visitor accepts the format and the copy exists, otherwise the original, with `Vary: Accept`. The site's `headers` are sent with them too.
 
 #### Scenario: Browser accepting WebP
 - **GIVEN** an image with a converted copy in `uploads-webpc`
 - **WHEN** a browser that accepts `image/webp` requests it
 - **THEN** the converted copy is served
+
+#### Scenario: Site header on an image
+- **GIVEN** the operator sets `headers = { X-Content-Type-Options = "nosniff"; }`
+- **WHEN** a visitor requests an image under `wp-content`
+- **THEN** that header is sent and `Cache-Control` does not say `private`
+
+#### Scenario: Font
+- **GIVEN** a `.woff2` file
+- **WHEN** a visitor requests it
+- **THEN** it is sent with a long expiry
 
 ### Requirement: Uploads are limited by maxUploadMB
 The system SHALL limit request bodies of the vhost to `maxUploadMB` megabytes (default 50) and give the site's PHP pool the same upload and post limits.
@@ -128,7 +138,7 @@ The system SHALL stop WordPress from generating the additional image sizes liste
 - **THEN** those sizes are not generated
 
 ### Requirement: A FastCGI page cache can be enabled
-The system SHALL, when `caching.enable` is on, cache successful responses (and redirects unless `caching.excludeRedirects`) of PHP pages for `caching.time` (default 30 days), bypass it for logged-in or commenting visitors, POST requests, query strings, wp-admin, feeds, `xmlrpc.php` and sitemaps, and mark responses with `X-FastCGI-Cache`.
+The system SHALL, when `caching.enable` is on, cache successful responses (and redirects unless `caching.excludeRedirects`) of PHP pages for `caching.time` (default 30 days), never cache a response that sets a cookie, bypass it for logged-in or commenting visitors, POST requests, query strings, wp-admin, feeds, `xmlrpc.php` and sitemaps, and mark responses with `X-FastCGI-Cache`.
 
 #### Scenario: wp-admin
 - **GIVEN** `caching.enable = true`
@@ -140,8 +150,13 @@ The system SHALL, when `caching.enable` is on, cache successful responses (and r
 - **WHEN** a visitor requests the site
 - **THEN** no `X-FastCGI-Cache` header is sent
 
+#### Scenario: Response that sets a cookie
+- **GIVEN** `caching.enable = true` and a page whose response sets a cookie
+- **WHEN** two visitors request it
+- **THEN** neither receives a cached copy and the second does not receive the first one's cookie
+
 ### Requirement: The page cache is purged from the host only
-The system SHALL expose `/purge/<path>` and `/purgeall` on a site with caching, answering 403 unless the request comes from the address `127.0.0.1` or from the server's own address.
+The system SHALL expose `/purge/<path>` (only when the path of the request starts with `/purge/`) and `/purgeall` on a site with caching, answering 403 unless the request comes from the loopback addresses (`127.0.0.1`, `::1`) or from the server's own address.
 
 #### Scenario: Remote purge
 - **GIVEN** a site with caching
@@ -152,6 +167,16 @@ The system SHALL expose `/purge/<path>` and `/purgeall` on a site with caching, 
 - **GIVEN** a cached page
 - **WHEN** the host itself requests `/purge/<path>` from `127.0.0.1`
 - **THEN** the page is dropped from the cache
+
+#### Scenario: Local purge over IPv6
+- **GIVEN** a cached page
+- **WHEN** the host itself requests `/purge/<path>` from `::1`
+- **THEN** the page is dropped from the cache
+
+#### Scenario: Path that only contains purge
+- **GIVEN** a site with caching
+- **WHEN** a remote client requests `/blog/purge/2026`
+- **THEN** the request is served as any other page of the site, not answered 403
 
 ### Requirement: Site inventory comes from the site helper
 The system SHALL report, for each WordPress site, through its site helper, the core version and pending core updates, the plugins and themes with their status, version and available update, the database size, the disk use of the root and the result of the core checksum check, reporting a failing section in place with an `error` and the other sections regardless.

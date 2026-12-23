@@ -448,21 +448,28 @@ let
         links =
           n: lib.filter (l: l != [ "" ]) (map (lib.splitString " ") (lib.splitString "\n" (env n).LINKS));
         names = n: map lib.head (links n);
+        unit = n: c.systemd.services."muelle-wp-mu-plugins-${n}";
+        sc = n: (unit n).serviceConfig;
       in
       {
         expr = {
-          # shop: both plugins, page cache purged on change; blog: both off, removed if ours
+          # shop: both plugins, page cache purged on change (as root, in a step of its own);
+          # blog: both off, removed if ours, no page cache to purge
           shop = {
             names = names "wpstore";
             remove = (env "wpstore").REMOVE;
             cache = (env "wpstore").CACHE_DIR;
-            owner = (env "wpstore").OWNER;
+            user = (sc "wpstore").User;
+            purge = map (lib.hasPrefix "+") (sc "wpstore").ExecStartPost;
           };
           blog = {
             names = names "wpblog";
             remove = (env "wpblog").REMOVE;
-            cache = (env "wpblog").CACHE_DIR;
+            user = (sc "wpblog").User;
+            purge = (sc "wpblog").ExecStartPost;
           };
+          # re-run every hour: a deleted link comes back
+          timer = (unit "wpstore").startAt;
           hardeningFile = lib.hasSuffix "-hardening.php" (lib.last (lib.elemAt (links "wpstore") 1));
         };
         expected = {
@@ -474,14 +481,17 @@ let
             ];
             remove = "";
             cache = "/var/cache/nginx/wpstore";
-            owner = "wpstore";
+            user = "wpstore";
+            purge = [ true ];
           };
           # the editors are off by default, even without the other plugins
           blog = {
             names = [ "muelle-file-mods.php" ];
             remove = "muelle-hardening.php muelle-image-sizes.php";
-            cache = "";
+            user = "wpblog";
+            purge = [ ];
           };
+          timer = [ "hourly" ];
           hardeningFile = true;
         };
       };
@@ -551,6 +561,20 @@ let
             header = has ''add_header X-Content-Type-Options "nosniff" always;'' v."shop.test".extraConfig;
             cache = has "fastcgi_cache_valid 200 30d;" v."shop.test".locations."~ \\.php$".extraConfig;
             purge = lib.attrNames (lib.filterAttrs (n: _: lib.hasInfix "purge" n) v."shop.test".locations);
+            # a response that sets a cookie is never cached; purge from IPv6 loopback too
+            cookies = !has "Set-Cookie" v."shop.test".locations."~ \\.php$".extraConfig;
+            purgeV6 = has ''"::1"'' v."shop.test".locations."/purgeall".extraConfig;
+            # images repeat the site's headers (their own add_header hides them) and are not `private`
+            images = lib.all (l: has "nosniff" l.extraConfig && !has "private" l.extraConfig) (
+              lib.attrValues (lib.filterAttrs (_: l: has "uploads-webpc" l.extraConfig) v."shop.test".locations)
+            );
+            fonts = lib.any (n: lib.hasInfix "woff2?" n) (lib.attrNames v."shop.test".locations);
+            # PHP is denied where WordPress writes and in wp-includes (but for the TinyMCE loader), not in plugins
+            denyNames = lib.sort lib.lessThan (
+              lib.attrNames (
+                lib.filterAttrs (_: l: has "deny all" l.extraConfig && l.priority == 900) v."shop.test".locations
+              )
+            );
           };
           upstream = lib.attrNames c.services.nginx.upstreams."php-wpblog".servers;
           cachePath = has "keys_zone=wpstore:100m" c.services.nginx.appendHttpConfig;
@@ -570,9 +594,19 @@ let
             body = true;
             header = true;
             cache = true;
+            cookies = true;
+            purgeV6 = true;
+            images = true;
+            fonts = true;
+            denyNames = [
+              "~* /(?:uploads|files|cache|upgrade)/.*\\.php$"
+              "~* /(wp-config\\.php|readme\\.html|license\\.txt)"
+              "~* ^.+\\.(bak|log|old|orig|original|php#|php~|php_bak|save|swo|swp|sql)$"
+              "~* ^/wp-includes/(?!js/tinymce/wp-tinymce\\.php$).*\\.php$"
+            ];
             purge = [
               "/purgeall"
-              "~ /purge(/.*)"
+              "~ ^/purge(/.*)"
             ];
           };
           upstream = [ "unix:/run/phpfpm/wpblog.sock" ];
