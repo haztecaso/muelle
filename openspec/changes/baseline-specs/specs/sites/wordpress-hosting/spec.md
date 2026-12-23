@@ -33,12 +33,12 @@ The system SHALL declare a WordPress site under `services.muelle.wordpress.sites
 - **THEN** the site's user, pool and database are named `wpstore`
 
 ### Requirement: appName is unique
-The system SHALL accept only an `appName` of lowercase letters, digits and underscores that does not start with a digit, SHALL refuse two WordPress sites that share an `appName`, and SHALL refuse an `appName` that is the account of a service (`root`, `nobody`, `nginx`, `mysql` or `muelle`), saying which site.
+The system SHALL accept only an `appName` of lowercase letters, digits and underscores that does not start with a digit, SHALL refuse two WordPress sites that share an `appName`, naming them, and SHALL refuse an `appName` that is the account of a service (`root`, `nobody`, `nginx`, `mysql` or `muelle`), saying which site.
 
 #### Scenario: Clash
 - **GIVEN** two sites whose domains give the same `appName`
 - **WHEN** the host configuration is evaluated
-- **THEN** it fails saying two sites share the same `appName`
+- **THEN** it fails naming both sites and the shared `appName`
 
 ### Requirement: Each site has its own system user
 The system SHALL create, for each WordPress site, a system user and a group named after `appName`, with the site's `root` as home and without creating that directory.

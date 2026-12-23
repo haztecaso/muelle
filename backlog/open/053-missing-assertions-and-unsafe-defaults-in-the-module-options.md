@@ -31,3 +31,7 @@ Related: [[043]], [[045]], [[046]], [[052]], [[062]], [[063]], [[064]].
 ### 2026-12-23T00:59:43Z
 
 Phase 7 of `baseline-specs` fixed the findings of items 054, 062, 063 and 064 and the Nix half of 061: `appName` restricted and checked against service accounts, executor assertions on every host, the two static assertions, an age on the pending rule. What remains here is not fixed by them.
+
+### 2026-12-23T01:11:10Z
+
+Not fixed by phase 7 of `baseline-specs`: a `previewApex` that equals another static site's `domain` or `previewApex` is still accepted (only equality with the host domain is checked); the appName reserved list holds only the accounts muelle and the module declare (not `acme`, `sshd` or MariaDB reserved words, which would break the unquoted GRANT).

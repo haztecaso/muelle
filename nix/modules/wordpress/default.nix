@@ -23,6 +23,15 @@ let
     "mysql"
     "muelle"
   ];
+  # appName -> the names of the sites that use it
+  appNames = lib.mapAttrs (_: lib.map (e: e.name)) (
+    lib.groupBy (e: e.appName) (
+      lib.mapAttrsToList (name: s: {
+        inherit name;
+        inherit (s) appName;
+      }) sites
+    )
+  );
   backupOn = s: cfg.backups.destinations != { } && s.backup.enable;
 in
 {
@@ -78,11 +87,11 @@ in
     }) sites;
 
     assertions = [
-      {
-        assertion = lib.allUnique (lib.mapAttrsToList (_: s: s.appName) sites);
-        message = "services.muelle.wordpress.sites: two sites share the same appName";
-      }
     ]
+    ++ lib.mapAttrsToList (appName: names: {
+      assertion = false;
+      message = "services.muelle.wordpress.sites: ${lib.concatStringsSep ", " names} share the appName ${appName}";
+    }) (lib.filterAttrs (_: names: lib.length names > 1) appNames)
     ++ lib.mapAttrsToList (name: s: {
       # their users and groups would merge silently into the account of the service
       assertion = !(lib.elem s.appName reservedAccounts);

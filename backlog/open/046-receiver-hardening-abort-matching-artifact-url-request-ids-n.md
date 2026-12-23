@@ -26,3 +26,7 @@ Decided while planning the phase 6b of `baseline-specs`: the loose abort matchin
 ### 2026-12-23T00:59:43Z
 
 The dead `trigger-rule-mismatch-http-response-code` was removed (item 061); the status code of a rejection stays unspecified and a thin wrapper that answers 4xx remains open here.
+
+### 2026-12-23T01:11:12Z
+
+Found verifying `baseline-specs`: an announce or abort claims its id through its job file while a deploy or teardown claims it through its pending file, so a concurrent deploy and announce with one id can both pass. Claim every id through one file.

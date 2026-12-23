@@ -767,7 +767,7 @@ let
       };
       expected = [
         "services.muelle: site demo is declared more than once (services.muelle.wordpress.sites.demo, services.muelle.static.sites.demo); site names are unique across kinds"
-        "services.muelle.wordpress.sites: two sites share the same appName"
+        "services.muelle.wordpress.sites: a, b share the appName wpsame"
       ];
     };
 
@@ -1613,7 +1613,7 @@ let
         {
           app = c.services.muelle.wordpress.sites."my-shop.test".appName;
           dbs = c.services.mysql.ensureDatabases;
-          failed = failedAssertions { };
+          failed = map (a: a.message) (lib.filter (a: !a.assertion) c.assertions);
         };
       expected = {
         app = "wpmy_shop";

@@ -14,3 +14,5 @@ Found while checking the specs against the code. Capabilities: `sites/wordpress-
 Fix: restrict `appName` to `[a-z_][a-z0-9_]*` and map `-` to `_` in the default; add an eval test. Also assert that `appName` does not collide with another user or group (for example `nginx`, `muelle`, `muelle-backup`, `muelle-preview`): `isSystemUser` definitions merge silently (`wordpress/default.nix:211-221`), so `appName = "muelle"` would merge into the receiver's account; and the assertion messages for a clash do not name the sites (`default.nix:75`).
 
 Related: [[053]], [[056]].
+
+Done when: `appName` accepts only letters, digits and underscores, the default maps a hyphen to an underscore, a name that clashes with a service account or with another site is refused with a message that names the site or sites, with eval tests, and `wordpress-hosting` says so.

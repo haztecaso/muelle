@@ -209,7 +209,7 @@ The privileged service that mounts and unmounts a backup preview on an executor 
 Avoid: root helper.
 
 ### Pending payload
-A validated payload that the receiver saved for the worker, as the file `<stateDir>/pending/<id>.json` (mode 0600, it holds the artifact token). Creating the file is what makes an identifier accepted once; the worker deletes it when it starts.
+A validated payload that the receiver saved for the worker, as the file `<stateDir>/pending/<id>.json` (mode 0600, it holds the artifact token). Creating the file is what makes the identifier of a deploy or teardown accepted once (an announce or abort claims its identifier through its job file); the worker deletes it when it starts.
 Avoid: spool, queue.
 
 ### Dump directory
