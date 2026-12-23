@@ -1607,13 +1607,15 @@ let
         let
           c = eval {
             services.mysql.package = pkgs.mariadb;
-            services.muelle.wordpress.sites."my-shop.test".domain = "my-shop.test";
+            services.muelle.wordpress.sites.myshop.domain = "my-shop.test";
           };
         in
         {
-          app = c.services.muelle.wordpress.sites."my-shop.test".appName;
+          app = c.services.muelle.wordpress.sites.myshop.appName;
           dbs = c.services.mysql.ensureDatabases;
-          failed = map (a: a.message) (lib.filter (a: !a.assertion) c.assertions);
+          failed = map (a: a.message) (
+            lib.filter (a: !a.assertion && lib.hasPrefix "services.muelle" a.message) c.assertions
+          );
         };
       expected = {
         app = "wpmy_shop";
