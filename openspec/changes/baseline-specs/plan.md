@@ -3,7 +3,7 @@ name = "baseline-specs"
 description = "Describe what muelle does today as 13 capability specs and the first project glossary, with a few small code fixes where code and specs diverge."
 created_at = "2026-12-17T02:10:54Z"
 backlog = [54, 61, 62, 63, 64, 65, 66, 67, 68]
-last_implementation_at = "2026-12-23T00:00:18Z"
+last_implementation_at = "2026-12-23T00:11:46Z"
 
 [created_by]
 tool = "Claude Code"
@@ -97,9 +97,9 @@ Related backlog items: 048 (run failure and inventory cache), 049 (consistency d
 
 - `openspec validate baseline-specs --strict`: the specs keep the format.
 
-- [ ] Read each requirement against the backup code, its unit tests and the backup subtests of `tests/vm.nix`.
-- [ ] Check the schedule and timers named in the spec against `nix/modules/core/backups.nix`. The meaning of an orphan is decided in backlog item 049.
-- [ ] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
+- [x] Read each requirement against the backup code, its unit tests and the backup subtests of `tests/vm.nix`.
+- [x] Check the schedule and timers named in the spec against `nix/modules/core/backups.nix`. The meaning of an orphan is decided in backlog item 049.
+- [x] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
 
 ### Phase 5: review of operations and the glossary
 
@@ -170,4 +170,4 @@ Resolves the items 054, 062, 063 and 064 entirely and the Nix half of 061.
 
 ## Next step
 
-Run `/openspec-apply-change` to review the next phase, phase 4 (backups).
+Run `/openspec-apply-change` to review the next phase, phase 5 (operations and glossary).

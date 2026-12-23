@@ -101,7 +101,7 @@ The system SHALL write, for each site after each attempt it records, a record wi
 - **THEN** the destination is successful and carries the prune error
 
 ### Requirement: Maintenance mode brackets the backup, and a site already in it is left as it is
-The system SHALL put the site in maintenance mode through its site helper according to the site's mode: never for `off`, during the database dump for `dump` (the default), and until every destination has been written for `full`; and SHALL neither activate nor deactivate maintenance mode on a site that is already in it, SHALL still back it up and SHALL record that it was active.
+The system SHALL put the site in maintenance mode through its site helper according to the site's mode: never for `off`, during the database dump for `dump` (the default), and until every destination has been written and pruned for `full`; and SHALL neither activate nor deactivate maintenance mode on a site that is already in it, SHALL still back it up and SHALL record that it was active.
 
 #### Scenario: Mode dump
 - **GIVEN** mode `dump`
@@ -111,7 +111,7 @@ The system SHALL put the site in maintenance mode through its site helper accord
 #### Scenario: Mode full
 - **GIVEN** mode `full`
 - **WHEN** a site is backed up
-- **THEN** maintenance mode stays on until every destination has been written
+- **THEN** maintenance mode stays on until every destination has been written and pruned
 
 #### Scenario: Mode off
 - **GIVEN** mode `off`
@@ -233,7 +233,7 @@ The system SHALL report as orphans the archives named like muelle's (`<kind>_<si
 - **THEN** it is not reported
 
 ### Requirement: The operator can delete the archives of an orphan
-The system SHALL delete the archives of one orphan, named `<kind>_<site>`, in every destination pruned by muelle when the operator starts the per-orphan unit, compact those destinations, refresh the inventory, and leave `external` destinations untouched.
+The system SHALL delete the archives of one orphan, named `<kind>_<site>`, in every destination pruned by muelle when the operator starts the per-orphan unit, compact each destination it deleted from, refresh the inventory, and leave `external` destinations untouched.
 
 #### Scenario: Deleting an orphan
 - **GIVEN** `wordpress_site-d` is an orphan
