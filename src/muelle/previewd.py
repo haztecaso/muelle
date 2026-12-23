@@ -186,6 +186,7 @@ class Previewd:
 
     def down(self, label: object) -> dict[str, Any]:
         layout = self._layout(label)
+        existed = layout.record.exists() or layout.scratch.exists() or layout.run.exists()
         # one call, so that it waits for every unit: the directories go only after they stopped
         self.host.systemctl("stop", *layout.units, layout.target, timeout=120)
         # a preview that failed to start leaves its units failed: nothing of it should remain
@@ -206,7 +207,7 @@ class Previewd:
         shutil.rmtree(layout.scratch, ignore_errors=True)
         shutil.rmtree(layout.run, ignore_errors=True)
         layout.record.unlink(missing_ok=True)
-        return {"label": layout.label, "stopped": True}
+        return {"label": layout.label, "stopped": existed}
 
     def extend(self, label: object, seconds: object) -> dict[str, Any]:
         layout = self._layout(label)

@@ -12,6 +12,7 @@ import os
 import re
 import sys
 import time
+import urllib.parse
 from collections.abc import Callable
 from typing import Any
 
@@ -97,7 +98,8 @@ def validate(payload: object, hook_site: str, config: Config, now: int) -> str:
         if not artifact_url.startswith(prefix):
             raise Rejected(f"artifact_url not allowed (must start with {prefix})")
         _check(_ARTIFACT_URL, artifact_url, "invalid artifact_url")
-        if ".." in artifact_url:
+        # decoded once: %2e%2e is a dot segment too
+        if ".." in urllib.parse.unquote(artifact_url):
             raise Rejected("invalid artifact_url")
         return config.slot_url(site, env, branch, sha)
     if action == "teardown":
@@ -119,6 +121,14 @@ def save_pending(state: StateDir, id: str, raw: str) -> None:
         f.write(raw)
 
 
+def claim_id(state: StateDir, id: str) -> None:
+    """Takes ID by creating its job file exclusively, so that of two concurrent requests with it only one goes on."""
+    try:
+        os.close(os.open(state.job_path(id), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640))
+    except FileExistsError:
+        raise Rejected("id already used") from None
+
+
 def notice(config: Config, id: str, job: dict[str, str], url: str) -> dict[str, str]:
     """Records an announce (building in CI) or an abort (that build failed or was
     cancelled), then refreshes the listing. An abort only fails the announce of the same
@@ -132,6 +142,7 @@ def notice(config: Config, id: str, job: dict[str, str], url: str) -> dict[str, 
         same_run = all(latest.get(k) == job[k] for k in ("sha", "run_url"))
         if latest.get("action") != "announce" or not same_run:
             return {"id": id, "state": "ignored", "url": url}
+    claim_id(state, id)
     state.write_job(id, **job, url=url)
     if job["action"] == "announce":
         state.write_status(id, "queued", "building in CI", url)

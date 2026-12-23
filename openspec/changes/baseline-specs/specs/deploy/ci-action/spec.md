@@ -153,7 +153,7 @@ The system SHALL end the step with an error annotation and a failing exit when t
 - **THEN** it fails
 
 ### Requirement: Url output
-The system SHALL set the `url` output to the URL in the final status of a successful job, and SHALL add a line with it to the step summary when a deploy succeeds.
+The system SHALL set the `url` output to the URL in the final status of a successful job and set no output when the job fails or times out, and SHALL add a line with it to the step summary when a deploy succeeds.
 
 #### Scenario: Preview deployed
 - **GIVEN** a successful deploy to a preview
@@ -164,6 +164,11 @@ The system SHALL set the `url` output to the URL in the final status of a succes
 - **GIVEN** a successful teardown
 - **WHEN** the step ends
 - **THEN** `url` is empty
+
+#### Scenario: Failed job
+- **GIVEN** a job that ends in failure or times out
+- **WHEN** the step ends
+- **THEN** no `url` output is set
 
 ### Requirement: GitHub Deployment state
 The system SHALL, for a deploy and unless `deployments` is `false`, create a GitHub Deployment for the commit before sending the request, mark it in progress, and then mark it success with the environment URL or failure; `prod` maps to the `production` environment, `next` to `next` and a preview to the transient environment `preview/<branch>`. It SHALL create none for a teardown, announce or abort.

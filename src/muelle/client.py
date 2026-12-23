@@ -359,12 +359,13 @@ def run(s: Settings, http: Http = _http, now: Callable[[], float] = time.time, *
     state, status = wait_for_result(s.endpoint, id, s.timeout, s.poll_interval, http, **wait_kw)
     url = str(status.get("url") or "")
     message = str(status.get("message") or "")
-    _append(s.github.output, f"url={url}")
     print(f"muelle: {state} {message}")
     if state != "success":
         deployment.set_state("failure")
         print(f"::error::muelle {state}: {message}")
         return 1
+    # only for a deploy that worked: after a failure the URL would serve nothing
+    _append(s.github.output, f"url={url}")
     deployment.set_state("success", url)
     if url:
         _append(s.github.step_summary, f"Deployed **{s.site}** ({s.env}): {url}")

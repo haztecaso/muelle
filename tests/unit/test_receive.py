@@ -76,6 +76,8 @@ def test_valid_teardown(config: Config) -> None:
         ({"artifact_url": "https://api.github.com/repos/owner/other/x"}, "artifact_url not allowed"),
         ({"artifact_url": "https://api.github.com/repos/owner/demo/a b"}, "invalid artifact_url"),
         ({"artifact_url": "https://api.github.com/repos/owner/demo/../other/x"}, "invalid artifact_url"),
+        ({"artifact_url": "https://api.github.com/repos/owner/demo/%2e%2e/other/x"}, "invalid artifact_url"),
+        ({"artifact_url": "https://api.github.com/repos/owner/demo/a/%2E%2e/x"}, "invalid artifact_url"),
         ({"action": "explode"}, "invalid action"),
         ({"action": "teardown", "env": "next"}, "teardown only applies to previews"),
     ],
@@ -255,6 +257,15 @@ def test_handle_announce_lists_the_build(config: Config) -> None:
     assert listed(config) == [("announce", "queued", "building in CI")]
     with pytest.raises(Rejected, match="id already used"):
         receive.handle(json.dumps(notice()), "demo", config, NOW, spawn=no_spawn)
+
+
+def test_a_notice_cannot_take_an_id_that_another_request_already_claimed(config: Config) -> None:
+    # the other request has created its job file and not yet written its status
+    config.state.job_path("test-0100").touch()
+    assert not config.state.status_path("test-0100").exists()
+    with pytest.raises(Rejected, match="id already used"):
+        receive.handle(json.dumps(notice()), "demo", config, NOW, spawn=no_spawn)
+    assert not config.state.status_path("test-0100").exists()
 
 
 def test_handle_abort_fails_the_announce_of_the_same_run(config: Config) -> None:

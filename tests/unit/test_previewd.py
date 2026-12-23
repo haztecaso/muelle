@@ -178,6 +178,10 @@ def test_down_removes_what_up_created(daemon: Previewd, host: FakeHost, cfg: Pre
     assert daemon.listing() == {"previews": []}
 
 
+def test_down_of_a_label_with_nothing_to_remove_says_it_stopped_nothing(daemon: Previewd) -> None:
+    assert daemon.down("blog-deba29") == {"label": "blog-deba29", "stopped": False}
+
+
 def test_down_never_deletes_through_a_mount(daemon: Previewd, host: FakeHost, cfg: PreviewConfig) -> None:
     daemon.up(raw())
     layout = Layout(cfg, "blog-deba29")

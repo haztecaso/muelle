@@ -225,6 +225,14 @@ def test_run_fails_on_rejection(tmp_path: Path, capsys: pytest.CaptureFixture[st
     assert states == ["in_progress", "failure"]
 
 
+@pytest.mark.parametrize("final", [{"state": "failure", "message": "boom", "url": "https://u"}, {"state": "queued"}])
+def test_the_url_output_is_written_only_for_a_job_that_succeeded(tmp_path: Path, final: dict[str, Any]) -> None:
+    http = FakeGitHubHttp((200, b"{}"), [final] * 3)
+    code = client.run(github_settings(tmp_path, MUELLE_TIMEOUT="0"), http=http, sleep=lambda _s: None)
+    assert code == 1
+    assert not (tmp_path / "output").exists()
+
+
 def test_run_without_deployments_skips_github(tmp_path: Path) -> None:
     http = FakeGitHubHttp((200, b"{}"), [{"state": "failure", "message": "boom"}])
     settings = github_settings(tmp_path, MUELLE_DEPLOYMENTS="false")

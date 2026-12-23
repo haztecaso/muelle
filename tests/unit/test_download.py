@@ -1,3 +1,4 @@
+import http.client
 import threading
 import urllib.request
 from collections.abc import Iterator
@@ -64,6 +65,21 @@ def test_download_does_not_retry_client_errors(server: Server, tmp_path: Path) -
     with pytest.raises(DownloadError, match="HTTP 404"):
         download(f"{server.url}/missing", tmp_path / "a", token="", max_bytes=10)
     assert server.hits["/missing"] == 1
+
+
+def test_download_retries_protocol_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    attempts: list[str] = []
+
+    class Truncated:
+        def open(self, request: Any, timeout: float) -> Any:
+            attempts.append(request.full_url)
+            raise http.client.IncompleteRead(b"par", 10)
+
+    monkeypatch.setattr("muelle.download.time.sleep", lambda _s: None)
+    monkeypatch.setattr("muelle.download._opener", Truncated())
+    with pytest.raises(DownloadError, match="download failed: IncompleteRead"):
+        download("http://artifact.test/a", tmp_path / "a", token="", max_bytes=10, retries=2)
+    assert len(attempts) == 3
 
 
 def test_download_retries_server_errors(server: Server, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

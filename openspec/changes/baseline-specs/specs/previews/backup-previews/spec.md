@@ -117,12 +117,17 @@ The system SHALL give a backup preview a lifetime of 60 seconds up to the host's
 - **THEN** it fails saying there is no running backup preview of that label
 
 ### Requirement: A backup preview ends when stopped or expired
-The system SHALL stop a backup preview on request and SHALL end, within about a minute after its expiry, every backup preview whose time is up, in both cases removing everything it created (mounts, writable layer, database) so that its URL stops serving, and SHALL also remove the leftovers of crashed or failed starts that no record accounts for.
+The system SHALL stop a backup preview on request and SHALL end, within about a minute after its expiry, every backup preview whose time is up, in both cases removing everything it created (mounts, writable layer, database) so that its URL stops serving, and SHALL also remove the leftovers of crashed or failed starts that no record accounts for. Stopping a label with nothing to remove succeeds and says `stopped: false`.
 
 #### Scenario: Stop
 - **GIVEN** a running backup preview
 - **WHEN** the operator stops it
 - **THEN** its URL no longer serves it, nothing of it remains on the executor and `muelle preview list` omits it
+
+#### Scenario: Stop of an unknown label
+- **GIVEN** no backup preview and no leftovers with the label
+- **WHEN** the operator stops it
+- **THEN** the answer says `stopped` is false and nothing changes
 
 #### Scenario: Expiry
 - **GIVEN** a backup preview started with 60 seconds

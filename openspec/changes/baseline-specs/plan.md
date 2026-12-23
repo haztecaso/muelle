@@ -2,8 +2,8 @@
 name = "baseline-specs"
 description = "Describe what muelle does today as 13 capability specs and the first project glossary, with a few small code fixes where code and specs diverge."
 created_at = "2026-12-17T02:10:54Z"
-backlog = [54, 61, 62, 63, 64, 65, 66, 67, 68]
-last_implementation_at = "2026-12-23T00:31:26Z"
+backlog = [54, 61, 62, 63, 64, 65, 66, 67, 68, 70, 71, 72, 73, 74]
+last_implementation_at = "2026-12-23T00:46:14Z"
 
 [created_by]
 tool = "Claude Code"
@@ -34,11 +34,11 @@ Give muelle its first specs and glossary, derived from the code and tests as the
 - Capabilities follow durable domain behaviour, in folders by group (`deploy`, `previews`, `sites`, `backups`, `operations`), not the modules of the code.
 - A spec promises only what the code does today and a test or a read of the code shows. Where the code has a bug or an accident, the spec says nothing or is narrowed to what is deliberate, and the finding is a backlog item (045 to 060) instead of a requirement.
 - Code and tests win over the documentation. The disagreements are fixed when the documentation is rewritten.
-- Only small, safe code fixes belong to this change (the last two phases): the ones with their own backlog items. Bugs, product decisions and operator-visible renames stay in the backlog.
+- Only small, safe code fixes belong to this change (the last three phases): the ones with their own backlog items. Bugs, product decisions and operator-visible renames stay in the backlog.
 - `host-contract` keeps only assumptions the operator must satisfy and muelle cannot check; behaviour that another spec owns is not repeated there.
 - The phases below are the maintainer's review of the specs against the code, one group at a time.
 - The CI action is unchanged by this change, except for the small client fixes of the last phase, which keep its inputs and outputs.
-- The backlog items 045 to 060 hold the findings the specs do not promise. The small fixes of the last two phases were split out of them into items of their own (054, 061 to 068), so that this change resolves each of those entirely; the rest of 045 to 060 stays open.
+- The backlog items 045 to 060 hold the findings the specs do not promise. The small fixes of the last three phases were split out of them into items of their own (054, 061 to 068, 070 to 074), so that this change resolves each of those entirely; the rest of 045 to 060 stays open.
 - A directory without an index answers 403 on the static hosts: the spec promises 404 only for URLs that name neither a file nor a directory, and item 058 keeps the rest. The WordPress requirement that only the site's own headers are sent stays, worded as the current behaviour of an experimental kind, until item 033 decides.
 - Out of scope: the rest of those items, rewriting the documentation, retiring the ADRs, and behaviour that is still only an open backlog item (restores, alerts, web UI, automatic WordPress init).
 
@@ -141,6 +141,34 @@ Each fix has its own backlog item and is resolved entirely: 061 (the Python half
 - [x] Make `muelle-backup orphan` exit non-zero for a key that is not an orphan, with its test, and say so in `site-backups` (item 067).
 - [x] Add three tests to `tests/unit/test_backup.py` that pin what `site-backups` promises: a failed prune leaves the destination successful with its `prune_error`; the lock is taken before maintenance mode is switched on (the lock joins the event log of the order test); `make_stores` sets `BORG_PASSCOMMAND` and `BORG_RSH` for a destination with a passphrase and a key, and not the unencrypted variable.
 - [x] Delete the dead code `preview.quoted`, `preview.STATES`, `jobs.JobState`, `protocol.Action`, `inventory.path` and the duplicated `SERVE_TIMEOUT` of `previewd.py` (item 068).
+- [x] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
+
+### Phase 6b: more small fixes in the Python code
+
+Fixes found while reviewing phases 1 and 2, each with its own backlog item and resolved entirely: 070, 071, 072, 073 and 074. The loose matching of an abort with an empty `run_url` stays in item 046: fixing it needs a protocol change.
+
+**Contracts**
+
+```python
+# download.download: an http.client error is retried like a connection error and ends as a DownloadError
+# client.run: the output `url` is written only when the job succeeded
+# previewd.down: `stopped` is false when there was neither a record nor leftovers
+# receive.validate: the `..` check of the artifact URL runs after decoding the percent escapes once
+# receive.notice: the id is claimed by creating its job file exclusively before anything is written
+```
+
+**Tests**
+
+- `tests/unit/test_download.py`: a truncated body is retried and ends as a `DownloadError`.
+- `tests/unit/test_client.py`: a failed or timed out job leaves the output without `url`.
+- `tests/unit/test_previewd.py`: `stop` of an unknown label answers `stopped: false`, of a known one `true`.
+- `tests/unit/test_receive.py`: `%2e%2e` in the artifact URL is rejected; a second notice with a claimed id is rejected.
+
+- [x] Retry and map `http.client` errors in `src/muelle/download.py`, with its test (item 070).
+- [x] Write the `url` output of the client only on success, with its test, and say so in `ci-action` (item 071).
+- [x] Make `stop` of the preview daemon answer `stopped: false` for a label with nothing to remove, with its test, and say so in `backup-previews` (item 072).
+- [x] Decode the artifact URL once before the `..` check, with its test, and say so in `deploy-protocol` (item 073).
+- [x] Claim the id of an announce or abort with an exclusive file creation, with its test (item 074).
 - [x] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
 
 ### Phase 7: small fixes in the module options

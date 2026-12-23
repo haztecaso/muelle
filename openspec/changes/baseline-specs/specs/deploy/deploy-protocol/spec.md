@@ -122,7 +122,7 @@ The system SHALL reject a deploy, announce or abort for `prod` from a branch tha
 - **THEN** it is accepted
 
 ### Requirement: Deploy carries a checked artifact
-The system SHALL reject a deploy whose `sha256` is not 64 lowercase hex characters ("invalid sha256"), or whose `artifact_url` does not start with the artifact location of the site's own repository (by default `https://api.github.com/repos/<owner>/<repo>/`, a prefix the operator can change), uses characters outside a restricted URL character set, or contains `..`.
+The system SHALL reject a deploy whose `sha256` is not 64 lowercase hex characters ("invalid sha256"), or whose `artifact_url` does not start with the artifact location of the site's own repository (by default `https://api.github.com/repos/<owner>/<repo>/`, a prefix the operator can change), uses characters outside a restricted URL character set, or contains `..` (also written as percent escapes).
 
 #### Scenario: Artifact of another repository
 - **GIVEN** the site belongs to repository `owner/demo`
@@ -131,6 +131,11 @@ The system SHALL reject a deploy whose `sha256` is not 64 lowercase hex characte
 
 #### Scenario: Path traversal in the URL
 - **GIVEN** a payload whose `artifact_url` contains `/../`
+- **WHEN** it is received
+- **THEN** it is rejected with "invalid artifact_url"
+
+#### Scenario: Percent-encoded path traversal
+- **GIVEN** a payload whose `artifact_url` contains `%2e%2e` or `%2E%2E` under the allowed prefix
 - **WHEN** it is received
 - **THEN** it is rejected with "invalid artifact_url"
 
