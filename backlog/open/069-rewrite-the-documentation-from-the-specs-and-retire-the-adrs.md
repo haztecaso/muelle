@@ -3,7 +3,6 @@ title = "Rewrite the documentation from the specs and retire the ADRs"
 type = "task"
 origin = "explore"
 created = 2026-12-17
-blocked_by = [61]
 labels = []
 prs = []
 +++
@@ -20,9 +19,8 @@ Goal: the documentation says what the specs say, in the language of `GLOSSARY.md
   - "restores and previews of backups arrive in later releases" (`guides/backups.md`) while backup previews exist;
   - the operating guide omits the commands `backups`, `preview` and `certs`, and the timers of backups, the backup inventory and the preview sweep (`guides/operating.md`);
   - `inventory` exits 1 also when named sites fail without `--refresh` (`guides/operating.md`);
-  - the public status never shows branch names (`explanation/security.md`) holds only after [[061]];
   - "NixOS 26.11 or later" (`explanation/host-contract.md`) is a convention that nothing checks;
   - the mu-plugins are linked on every activation (`guides/wordpress.md`, `explanation/host-contract.md`) only when the unit's options change or it is restarted, see [[055]];
 - [ ] Check every option description that links to a guide that moves.
 
-Blocked until the change `baseline-specs` is archived, because the pages are written from its specs. Related: [[043]].
+The pages are written from the specs of `baseline-specs` (archived) and [[061]] (done) made the public status claim true, so nothing blocks this. Related: [[043]].
