@@ -1,3 +1,9 @@
+## v4.6.1 (2026-12-23)
+
+### Fix
+
+- **host**: harden the WordPress vhost and run the mu-plugins unit as the site user
+
 ## v4.6.0 (2026-12-23)
 
 ### Feat
