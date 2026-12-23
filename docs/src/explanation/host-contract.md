@@ -56,13 +56,15 @@ With any `wordpress.sites`:
   read-only and outbound network allowed (update checks reach
   api.wordpress.org). `root` must not be under `/home`: the helper runs
   with `ProtectHome`.
-- A oneshot unit per site (`muelle-wp-mu-plugins-<appName>`), as root, links
-  muelle's must-use plugins from the nix store into
-  `<root>/wp-content/mu-plugins` (creating the directory, owned by the site
-  user, when `<root>/wp-content` exists) and, when it changes them, empties
-  the site's FastCGI cache directory `/var/cache/nginx/<appName>`. Plugins
-  of the same name that are not links into the store are replaced; others
-  are left alone.
+- A oneshot unit per site (`muelle-wp-mu-plugins-<appName>`), run as the
+  site's user at boot, every hour and when its options change, links muelle's
+  must-use plugins from the nix store into `<root>/wp-content/mu-plugins`
+  (creating the directory when `<root>/wp-content` exists). It assumes
+  `<root>/wp-content` is writable by the site's user, and fails visibly when it
+  is not. Plugins of the same name that are not links into the store are
+  replaced; others are left alone. When it changes them, a separate step as
+  root empties the site's FastCGI cache directory
+  `/var/cache/nginx/<appName>`, which nginx owns.
 
 ## Backups
 
