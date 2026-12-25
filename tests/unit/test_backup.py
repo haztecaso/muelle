@@ -1,5 +1,6 @@
 import fcntl
 import json
+import threading
 from datetime import UTC, datetime
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -66,20 +67,37 @@ class FakeStore:
             raise BorgError("prune boom")
 
 
-def run_with(config, events, active=False, fail_dump=False, fail_dest=(), fail_prune=(), create_error=None):
+def run_with(
+    config,
+    events,
+    active=False,
+    fail_dump=False,
+    fail_dest=(),
+    fail_prune=(),
+    create_error=None,
+    fail_off=False,
+    fail_cleanup=False,
+    now=None,
+):
     def request(site, action, params=None):
         events.append(f"{action}:{(params or {}).get('state', '')}")
         if action == "maintenance" and (params or {})["state"] == "status":
             return {"active": active}
         if action == "dump" and fail_dump:
             raise HelperError("dump failed")
+        if action == "maintenance" and fail_off and (params or {})["state"] == "off":
+            raise HelperError("off failed")
+        if action == "cleanup" and fail_cleanup:
+            raise HelperError("cleanup failed")
         return {}
 
     stores: dict[str, Any] = {
         d: FakeStore(events, d, fail=d in fail_dest, fail_prune=d in fail_prune, create_error=create_error)
         for d in config.backups.destinations
     }
-    return backup.run_site(config, "shop", stores, request=request, now=lambda: datetime(2026, 12, 10, tzinfo=UTC))
+    return backup.run_site(
+        config, "shop", stores, request=request, now=now or (lambda: datetime(2026, 12, 10, tzinfo=UTC))
+    )
 
 
 def test_dump_mode_releases_the_site_before_archiving(tmp_path):
@@ -91,18 +109,34 @@ def test_dump_mode_releases_the_site_before_archiving(tmp_path):
         "dump:",
         "maintenance:off",
         "create:nas",
-        "prune:nas",
         "create:cloud",
+        "prune:nas",
         "prune:cloud",
         "cleanup:",
     ]
     assert result["ok"] and result["destinations"]["nas"]["archive"] == "wordpress_shop_20261210T000000Z"
 
 
-def test_full_mode_releases_the_site_after_archiving(tmp_path):
+def test_full_mode_releases_the_site_after_archiving_and_prunes_after_that(tmp_path):
     ev = []
     run_with(make_config(tmp_path, mode="full"), ev)
-    assert ev.index("create:cloud") < ev.index("maintenance:off")
+    assert ev == [
+        "maintenance:status",
+        "maintenance:on",
+        "dump:",
+        "create:nas",
+        "create:cloud",
+        "maintenance:off",
+        "prune:nas",
+        "prune:cloud",
+        "cleanup:",
+    ]
+
+
+def test_off_mode_prunes_after_every_archive(tmp_path):
+    ev = []
+    run_with(make_config(tmp_path, mode="off"), ev)
+    assert ev == ["dump:", "create:nas", "create:cloud", "prune:nas", "prune:cloud", "cleanup:"]
 
 
 def test_off_mode_never_touches_maintenance(tmp_path):
@@ -123,6 +157,50 @@ def test_maintenance_is_switched_off_when_the_dump_fails(tmp_path):
     result = run_with(make_config(tmp_path), ev, fail_dump=True)
     assert "maintenance:off" in ev and not any(e.startswith("create") for e in ev)
     assert not result["ok"] and "dump failed" in result["error"]
+
+
+def test_a_failed_switch_off_after_the_dump_still_archives_and_fails_the_run(tmp_path):
+    ev: list[str] = []
+    result = run_with(make_config(tmp_path), ev, fail_off=True)
+    assert ev.count("maintenance:off") == 1  # not retried: the error is recorded
+    assert ev[-5:] == ["create:nas", "create:cloud", "prune:nas", "prune:cloud", "cleanup:"]
+    assert result["ok"] is False and "maintenance mode may still be ON: off failed" in result["error"]
+    assert result["destinations"]["nas"]["ok"] and result["destinations"]["nas"]["pruned"]
+
+
+def test_a_failed_switch_off_in_full_mode_fails_the_run_after_archiving(tmp_path):
+    ev: list[str] = []
+    result = run_with(make_config(tmp_path, mode="full"), ev, fail_off=True)
+    assert "create:cloud" in ev and "prune:nas" in ev
+    assert result["ok"] is False and "may still be ON" in result["error"]
+
+
+def test_a_dump_that_cannot_be_removed_fails_the_run(tmp_path, capsys):
+    ev: list[str] = []
+    result = run_with(make_config(tmp_path), ev, fail_cleanup=True)
+    assert result["ok"] is False and result["error"] is None and result["cleanup_error"] == "cleanup failed"
+    assert result["destinations"]["nas"]["ok"] is True
+    assert "could not remove the database dump" in capsys.readouterr().err
+    saved = json.loads((tmp_path / "state" / "backups" / "shop.run.json").read_text())
+    assert saved["cleanup_error"] == "cleanup failed" and saved["ok"] is False
+
+
+def test_the_archive_is_named_after_the_wait_for_the_lock(tmp_path):
+    cfg = make_config(tmp_path)
+    clock = [datetime(2026, 12, 10, 0, 0, tzinfo=UTC)]
+    other = tmp_path / "state" / "backups" / "locks"
+    other.mkdir(parents=True)
+    held = (other / "nas.lock").open("a")
+    fcntl.flock(held, fcntl.LOCK_EX)
+    result: dict[str, Any] = {}
+    done = threading.Thread(target=lambda: result.update(run_with(cfg, [], now=lambda: clock[0])))
+    done.start()
+    done.join(0.3)
+    assert done.is_alive()  # waiting for the lock
+    clock[0] = datetime(2026, 12, 10, 1, 0, tzinfo=UTC)
+    held.close()
+    done.join(5)
+    assert result["destinations"]["nas"]["archive"] == "wordpress_shop_20261210T010000Z"
 
 
 def test_one_failing_destination_does_not_stop_the_other(tmp_path):
@@ -263,6 +341,34 @@ def test_run_compacts_only_the_destinations_it_pruned(tmp_path, monkeypatch):
     stores: dict[str, Any] = {"nas": object(), "cloud": object()}
     assert backup.run(cfg, stores) == 0
     assert seen == [["nas"]]
+
+
+def test_a_stamp_that_cannot_be_read_counts_as_never_compacted(tmp_path):
+    cfg = make_config(tmp_path)
+    day = datetime(2026, 12, 10, tzinfo=UTC)
+    path = tmp_path / "state" / "backups" / "_compact.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for content in ('{"nas": "not a time"}', '{"nas": 7}', '["nas"]', "not json"):
+        path.write_text(content)
+        ev: list[str] = []
+        assert backup._compact(cfg, cast("Any", {"nas": CompactStore(ev, "nas")}), now=lambda: day) == 0
+        assert ev == ["compact:nas"]
+        assert json.loads(path.read_text()) == {"nas": "20261210T000000Z"}  # rewritten
+
+
+def test_run_refreshes_the_repositories_after_compaction(tmp_path, monkeypatch):
+    cfg = make_config(tmp_path, dests=("nas",))
+    ev: list[str] = []
+    monkeypatch.setattr(
+        backup, "run_site", lambda c, n, s: {"ok": True, "destinations": {"nas": {"ok": True, "pruned": True}}}
+    )
+    monkeypatch.setattr(backup, "_compact", lambda c, s: ev.append("compact") or 0)
+    monkeypatch.setattr("muelle.backup_inventory.refresh", lambda *a, **k: {})
+    monkeypatch.setattr(
+        "muelle.backup_inventory.refresh_repositories", lambda *a, **k: ev.append("repositories") or False
+    )
+    assert backup.run(cfg, cast("Any", {"nas": object()})) == 0
+    assert ev == ["compact", "repositories"]
 
 
 def test_a_pruned_destination_is_marked(tmp_path):

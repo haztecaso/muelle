@@ -19,3 +19,9 @@ Found while checking the specs against the code. Capability: `backups/site-backu
 - **Locks are per site over all destinations** and released between sites, so a manual run interleaves between the sites of a scheduled run; inventory refresh and compaction take their locks separately (`backup.py:240`). Probably fine, document or tighten.
 
 Related: [[035]], [[040]], [[043]].
+
+## Comments
+
+### 2026-12-25T21:32:54Z
+
+backups-and-previews-fixes, phase 1: the archive name is taken inside the lock, prune runs after maintenance mode is off (all modes), and the locks are documented. A failed `maintenance off` after the dump no longer loses the archive: it is recorded, the run fails and the files are archived anyway. The orphan bullet is not a bug: glossary, spec and code already say that a site with backup turned off is an orphan. Still open: the files and the database dump are not taken at the same moment in mode `dump`.

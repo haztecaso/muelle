@@ -75,6 +75,11 @@ A site that is already in maintenance mode is not touched (muelle neither
 activates nor deactivates it) but is still backed up; the run records
 `maintenance_was_active`.
 
+If muelle cannot switch maintenance mode off again after the dump (mode
+`dump`), it still archives the files; the run is recorded as failed and its
+error says that maintenance mode may still be on, so the site needs a look.
+Pruning always happens after maintenance mode is off.
+
 ## Excludes
 
 `wordpress.backup.defaultExcludes` lists regenerable caches and other

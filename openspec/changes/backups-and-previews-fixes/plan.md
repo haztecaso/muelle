@@ -2,12 +2,21 @@
 name = "backups-and-previews-fixes"
 description = "Fix the backup run, the backup inventory, the site helper limits and group, and the lifecycle, transport and confinement of backup previews."
 created_at = "2026-12-23T09:53:35Z"
+last_implementation_at = "2026-12-25T21:33:00Z"
 backlog = [48, 51, 52] # 049 and 053 stay open: each phase that fixes a bullet comments on the item
 
 [created_by]
 tool = "Claude Code"
 
 [created_by.model]
+name = "Claude Sonnet"
+version = "5.5"
+reasoning_effort = "medium"
+
+[implemented_by]
+tool = "Claude Code"
+
+[implemented_by.model]
 name = "Claude Sonnet"
 version = "5.5"
 reasoning_effort = "medium"
@@ -85,11 +94,11 @@ def _compacted(config) -> dict[str, str]    # only entries that are strings
 - `tests/unit/test_backup.py` (`maintenance off` after the dump fails in mode `dump`): the archive is still created and pruned, the record has the error, `ok` is false and `run` returns 1; with mode `full` a failed `off` still fails the run as before.
 - `tests/unit/test_backup.py` (`_compact`): a stamp that is not a time, a non-string, and a file that is not an object all compact and rewrite; `run` calls `refresh_repositories` after `_compact` (call order).
 
-- [ ] Edit `src/muelle/backup.py`: move `archive_name` inside `locked`; split `_archive` into create and prune and prune after the maintenance bracket; keep `cleanup`'s error in the record (`cleanup_error`), include it in `ok` and print it; validate the stamp in `_compacted`/`_compact`; call `refresh_repositories` after `_compact`. Move the `off` call of mode `dump` out of the try block: record its error (the "maintenance mode may still be ON" text), set `ok` false, and archive anyway.
-- [ ] Update the tests above, copying the fakes of the existing `run_site` tests.
-- [ ] Update the module docstring of `backup.py` (lock scope, order) and `docs/src/guides` if it describes the order of a run.
-- [ ] Comment on backlog item 049 (`scripts/backlog comment 049`): stamp before the lock, prune inside maintenance and the locks are done; a failed `maintenance off` after the dump no longer loses the archive; the orphan bullet is not a bug (glossary, spec and code already say a site with backup turned off is an orphan); the files and database moment in `dump` remains open.
-- [ ] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
+- [x] Edit `src/muelle/backup.py`: move `archive_name` inside `locked`; split `_archive` into create and prune and prune after the maintenance bracket; keep `cleanup`'s error in the record (`cleanup_error`), include it in `ok` and print it; validate the stamp in `_compacted`/`_compact`; call `refresh_repositories` after `_compact`. Move the `off` call of mode `dump` out of the try block: record its error (the "maintenance mode may still be ON" text), set `ok` false, and archive anyway.
+- [x] Update the tests above, copying the fakes of the existing `run_site` tests.
+- [x] Update the module docstring of `backup.py` (lock scope, order) and `docs/src/guides` if it describes the order of a run.
+- [x] Comment on backlog item 049 (`scripts/backlog comment 049`): stamp before the lock, prune inside maintenance and the locks are done; a failed `maintenance off` after the dump no longer loses the archive; the orphan bullet is not a bug (glossary, spec and code already say a site with backup turned off is an orphan); the files and database moment in `dump` remains open.
+- [x] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
 
 ### Phase 2: The backup inventory keeps what it knew
 
@@ -292,4 +301,4 @@ The services that mount the archive and the overlay have a memory limit and only
 
 ## Next step
 
-Run `/openspec-apply-change backups-and-previews-fixes` to implement the first phase.
+Run `/openspec-apply-change backups-and-previews-fixes` to implement the next phase (phase 2: the backup inventory keeps what it knew).
