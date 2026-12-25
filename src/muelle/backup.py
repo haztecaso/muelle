@@ -160,7 +160,7 @@ def run_site(
                 if not result["maintenance_was_active"]:
                     request(site, "maintenance", {"state": "on"})
                     switched_on = True
-            request(site, "dump")
+            request(site, "dump", timeout=config.site_helper.dump_timeout_sec + 60)
             if switched_on and mode == "dump":
                 switched_on = False
                 _maintenance_off(request, site, result)  # a failure is recorded, the dump is archived anyway

@@ -37,3 +37,7 @@ Probably breaks host options or files. Per the versioning policy in [[032]]: shi
 ### 2026-12-10T15:00:38Z
 
 From [[016]] (PR #72): the WordPress kind is split as `nix/modules/wordpress/{default,vhost,php,db}.nix`. `php.nix` (pool) and `db.nix` (MariaDB database, socket-auth user, `mysqlBackup`) hold no WordPress logic and are the natural seeds of the `runtime` and `database` components; `vhost.nix` mixes the generic PHP webserver part with WordPress rules (deny paths, Converter for Media, page cache). muelle now targets NixOS 26.11, so pools use the attrset form of `phpOptions`.
+
+### 2026-12-25T23:02:49Z
+
+Second stack arrives with [[076]] (node kind: code from CI, state on the host, migrations as a transition). Decided there: implement the node kind on its own first, with its Nix split by component as `wordpress/` is, and generalise into components once a second or third use case needs the same pieces. The exploration adds two axes this item did not have: **code source** (CI artifact vs code that is part of the state on disk) and **transition** (snapshot, stop, migrate, flip, start, health check, rollback); and a requirement on the database component: a pre-deploy snapshot kept with the release it replaces.

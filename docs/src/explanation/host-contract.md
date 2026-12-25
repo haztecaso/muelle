@@ -86,8 +86,10 @@ no backups and assumes nothing of this section):
 - `services.mysql.package` provides `mysqldump`/`mariadb-dump`, which
   `wp db export` runs in the helper of a WordPress site, as the site's user,
   with the credentials of `wp-config.php` (a password or the unix socket). A
-  dump that takes longer than `services.muelle.siteHelper.timeoutSec` is
-  stopped: raise it for large databases. The helper also has `which`, with
+  dump that takes longer than `services.muelle.siteHelper.dumpTimeoutSec`
+  (one hour by default) is stopped by the helper, which cleans up and answers a
+  timeout: raise it for large databases. Every other helper request is
+  bound by `timeoutSec`. The helper also has `which`, with
   which wp-cli detects MariaDB and runs `mariadb-dump` instead of the
   deprecated `mysqldump` alias.
 - The helper of a backed-up WordPress site may write to the site's `root`

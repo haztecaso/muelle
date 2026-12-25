@@ -35,3 +35,7 @@ Phase 7 of `baseline-specs` fixed the findings of items 054, 062, 063 and 064 an
 ### 2026-12-23T01:11:10Z
 
 Not fixed by phase 7 of `baseline-specs`: a `previewApex` that equals another static site's `domain` or `previewApex` is still accepted (only equality with the host domain is checked); the appName reserved list holds only the accounts muelle and the module declare (not `acme`, `sshd` or MariaDB reserved words, which would break the unquoted GRANT).
+
+### 2026-12-25T22:14:48Z
+
+backups-and-previews-fixes, phase 3: the helper timeout bullet and the dump budget are fixed: siteHelper.dumpTimeoutSec (default 3600) bounds the dump, the helper stops each action at its budget and cleans up, RuntimeMaxSec is the longest budget plus 30 s. The other bullets remain.

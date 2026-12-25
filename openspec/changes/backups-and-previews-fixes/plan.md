@@ -2,7 +2,7 @@
 name = "backups-and-previews-fixes"
 description = "Fix the backup run, the backup inventory, the site helper limits and group, and the lifecycle, transport and confinement of backup previews."
 created_at = "2026-12-23T09:53:35Z"
-last_implementation_at = "2026-12-25T21:51:43Z"
+last_implementation_at = "2026-12-25T23:09:33Z"
 backlog = [48, 51, 52] # 049 and 053 stay open: each phase that fixes a bullet comments on the item
 
 [created_by]
@@ -159,11 +159,11 @@ def budget(action: str, config: Config) -> int          # dump_timeout_sec for "
 - `tests/eval.nix` and `tests/config-parity.nix`: `RuntimeMaxSec` is 150 for a site without backups and 3630 with; the config JSON carries both numbers; the assertion fires for `dumpTimeoutSec < timeoutSec`.
 - `tests/vm.nix` (backup block, around line 440): with `timeoutSec = 5` and a stub `wp` whose `db export` takes 8 s the backup completes; with `dumpTimeoutSec = 5` it fails with a timeout and leaves neither `db.sql` nor `db.sql.tmp`.
 
-- [ ] First: add the VM subtest that exports a dump longer than a lowered `timeoutSec` and expect it to fail on the current code (this is the verification of the claim in 053); ask before running the VM tests.
-- [ ] Edit `nix/modules/core/helper.nix` (option, `RuntimeMaxSec`, assertion), `nix/modules/core/settings.nix` (config JSON) and `src/muelle/config.py`, `src/muelle/helper.py`, `src/muelle/wordpress.py`. Copy how `settings.nix` hands `siteHelper` values to Python for other limits.
-- [ ] Update the tests above, `docs/src/explanation/host-contract.md` (line 89) and the option reference text.
-- [ ] Comment on 053: the helper timeout bullet and the `dump` budget are fixed; the other bullets remain.
-- [ ] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any. Ask before running `config-parity` and the NixOS VM tests.
+- [x] First: add the VM subtest that exports a dump longer than a lowered `timeoutSec` and expect it to fail on the current code (this is the verification of the claim in 053); ask before running the VM tests.
+- [x] Edit `nix/modules/core/helper.nix` (option, `RuntimeMaxSec`, assertion), `nix/modules/core/settings.nix` (config JSON) and `src/muelle/config.py`, `src/muelle/helper.py`, `src/muelle/wordpress.py`. Copy how `settings.nix` hands `siteHelper` values to Python for other limits.
+- [x] Update the tests above, `docs/src/explanation/host-contract.md` (line 89) and the option reference text.
+- [x] Comment on 053: the helper timeout bullet and the `dump` budget are fixed; the other bullets remain.
+- [x] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any. Ask before running `config-parity` and the NixOS VM tests.
 
 ### Phase 4: A group of its own for the site helpers
 
@@ -301,4 +301,4 @@ The services that mount the archive and the overlay have a memory limit and only
 
 ## Next step
 
-Run `/openspec-apply-change backups-and-previews-fixes` to implement the next phase (phase 3: a dump may take as long as its limit).
+Run `/openspec-apply-change backups-and-previews-fixes` to implement the next phase (phase 4: a group of its own for the site helpers).

@@ -58,3 +58,7 @@ PR #98 adds two per-site options, `hardening.disableFileEdit` (default `true`) a
 - wp-cli has no automatic rollback: the backup of step 1 and the post-update checks are the only safety net, as already proposed.
 
 Suggested resolution for the first decision: set `DISALLOW_FILE_MODS` only on sites where all components update from wordpress.org (or are pinned), and keep it opt-in elsewhere.
+
+### 2026-12-25T23:02:50Z
+
+[[076]] designs a transition for the node kind (snapshot, stop, migrate, flip, start, health check, rollback) with generic vocabulary but a node-only implementation. A WordPress update is the same shape (snapshot, change the code, `wp core update-db`, checks, commit or roll back): when this item starts, it is the second use case that should trigger extracting the transition into a mechanism shared by both kinds, instead of writing a second one.

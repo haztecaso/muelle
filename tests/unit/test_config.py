@@ -11,7 +11,21 @@ from muelle.wordpress import WordPressSite
 
 def raw(config: Config, sites: dict[str, Any]) -> dict[str, Any]:
     fields = {f.name: getattr(config, f.name) for f in dataclasses.fields(config)}
-    return fields | {"base_dir": str(config.base_dir), "state_dir": str(config.state_dir), "sites": sites}
+    return fields | {
+        "base_dir": str(config.base_dir),
+        "state_dir": str(config.state_dir),
+        "sites": sites,
+        "site_helper": dataclasses.asdict(config.site_helper),
+    }
+
+
+def test_the_site_helper_limits_default_and_are_read(config: Config) -> None:
+    assert (config.site_helper.timeout_sec, config.site_helper.dump_timeout_sec) == (120, 3600)
+    data = raw(config, {}) | {"site_helper": {"timeout_sec": 30, "dump_timeout_sec": 90}}
+    read = Config.from_json(data).site_helper
+    assert (read.timeout_sec, read.dump_timeout_sec) == (30, 90)
+    with pytest.raises(ConfigError, match="site_helper"):
+        Config.from_json(raw(config, {}) | {"site_helper": {"timeout": 1}})
 
 
 DEPLOY: dict[str, Any] = {"repo": "o/r", "envs": ["prod"], "artifact_url_prefix": "p"}

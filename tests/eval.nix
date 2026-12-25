@@ -1125,7 +1125,7 @@ let
           User = "wpstore";
           MemoryMax = "256M";
           CPUQuota = "50%";
-          RuntimeMaxSec = 120;
+          RuntimeMaxSec = 150;
           StandardInput = "socket";
           StandardOutput = "socket";
           ProtectSystem = "strict";
@@ -1133,6 +1133,52 @@ let
           exec = true;
           wpCli = true;
           cacheDir = "/tmp/wp-cli-cache";
+        };
+      };
+    # the dump of a backed-up site has its own limit; the helper enforces each, systemd backs them up
+    testHelperTimeouts =
+      let
+        on = {
+          services.muelle.backups.destinations.nas.repo = "/r";
+          services.muelle.wordpress.sites.blog.backup.enable = false;
+        };
+        c = eval (lib.recursiveUpdate wordpress on);
+        units = c.systemd.services;
+      in
+      {
+        expr = {
+          json = c.services.muelle.settings.site_helper;
+          backedUp = units."muelle-site-shop@".serviceConfig.RuntimeMaxSec;
+          notBackedUp = units."muelle-site-blog@".serviceConfig.RuntimeMaxSec;
+          custom =
+            (eval (
+              lib.recursiveUpdate (lib.recursiveUpdate wordpress on) {
+                services.muelle.siteHelper = {
+                  timeoutSec = 10;
+                  dumpTimeoutSec = 100;
+                };
+              }
+            )).systemd.services."muelle-site-shop@".serviceConfig.RuntimeMaxSec;
+          dumpBelowTimeout = failedAssertions (
+            lib.recursiveUpdate wordpress {
+              services.muelle.siteHelper = {
+                timeoutSec = 200;
+                dumpTimeoutSec = 100;
+              };
+            }
+          );
+        };
+        expected = {
+          json = {
+            timeout_sec = 120;
+            dump_timeout_sec = 3600;
+          };
+          backedUp = 3630;
+          notBackedUp = 150;
+          custom = 130;
+          dumpBelowTimeout = [
+            "services.muelle.siteHelper.dumpTimeoutSec (100) must be at least timeoutSec (200)."
+          ];
         };
       };
     testIndexTimer = {

@@ -56,10 +56,8 @@ class WordPressSite(Site):
         return typed
 
 
-# a single wp-cli call; the helper's RuntimeMaxSec bounds the whole request
+# a single wp-cli call; the helper's budget (`siteHelper.timeoutSec`) bounds the whole request
 WP_TIMEOUT = 60
-# a dump takes as long as the database is big; the helper's RuntimeMaxSec bounds it
-DUMP_TIMEOUT = 3600
 LIST_FIELDS = "--fields=name,status,version,update,update_version"
 
 
@@ -67,7 +65,7 @@ class WpError(Exception):
     pass
 
 
-def _run(site: WordPressSite, *args: str, timeout: float = WP_TIMEOUT) -> subprocess.CompletedProcess[str]:
+def _run(site: WordPressSite, *args: str, timeout: float | None = WP_TIMEOUT) -> subprocess.CompletedProcess[str]:
     exe = shutil.which("wp")
     if exe is None:
         raise WpError("wp-cli not found on PATH")
@@ -77,7 +75,7 @@ def _run(site: WordPressSite, *args: str, timeout: float = WP_TIMEOUT) -> subpro
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
 
 
-def wp(site: WordPressSite, *args: str, timeout: float = WP_TIMEOUT) -> str:
+def wp(site: WordPressSite, *args: str, timeout: float | None = WP_TIMEOUT) -> str:
     """The answer of `wp ARGS`: the last line of its stdout. Every command used
     here answers in one line (a value or JSON), and PHP prints its notices (such
     as deprecations raised by wp-cli's phar) on stdout before it: those go to
@@ -157,7 +155,9 @@ def dump_action(site: WordPressSite, params: dict[str, Any]) -> dict[str, Any]:
     tmp = dest.with_name(dest.name + ".tmp")
     try:
         dest.parent.mkdir(parents=True, exist_ok=True)
-        wp(site, "db", "export", str(tmp), "--single-transaction", "--quick", timeout=DUMP_TIMEOUT)
+        wp(
+            site, "db", "export", str(tmp), "--single-transaction", "--quick", timeout=None
+        )  # the helper's dump budget bounds it
         tmp.replace(dest)
         return {"path": str(dest), "bytes": dest.stat().st_size}
     except (WpError, OSError, subprocess.TimeoutExpired) as e:
@@ -167,10 +167,11 @@ def dump_action(site: WordPressSite, params: dict[str, Any]) -> dict[str, Any]:
 
 
 def cleanup(site: WordPressSite, params: dict[str, Any]) -> dict[str, Any]:
-    """Removes the dump from the dump directory once it is archived."""
+    """Removes the dump, and a partial one, from the dump directory once it is archived."""
     if params:
         raise ActionError("cleanup takes no params")
-    (_dump_dir(site) / "db.sql").unlink(missing_ok=True)
+    for name in ("db.sql", "db.sql.tmp"):
+        (_dump_dir(site) / name).unlink(missing_ok=True)
     return {}
 
 

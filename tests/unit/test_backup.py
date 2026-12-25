@@ -79,7 +79,7 @@ def run_with(
     fail_cleanup=False,
     now=None,
 ):
-    def request(site, action, params=None):
+    def request(site, action, params=None, timeout=None):
         events.append(f"{action}:{(params or {}).get('state', '')}")
         if action == "maintenance" and (params or {})["state"] == "status":
             return {"active": active}

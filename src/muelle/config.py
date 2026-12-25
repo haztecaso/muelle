@@ -30,6 +30,14 @@ def parse_site(name: str, data: dict[str, Any]) -> Site:
     return cls.from_json(name, data)
 
 
+@dataclass(frozen=True, kw_only=True)
+class SiteHelperConfig:
+    """The limits of the site helper (`siteHelper.timeoutSec` and `dumpTimeoutSec`), in seconds."""
+
+    timeout_sec: int = 120
+    dump_timeout_sec: int = 3600
+
+
 @dataclass(frozen=True)
 class Config:
     domain: str
@@ -46,6 +54,7 @@ class Config:
     executors: dict[str, ExecutorConfig] = field(default_factory=dict)
     agent: AgentConfig | None = None
     previews: PreviewConfig | None = None
+    site_helper: SiteHelperConfig = field(default_factory=SiteHelperConfig)
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> Config:
@@ -60,6 +69,7 @@ class Config:
         }
         typed["agent"] = AgentConfig.from_json(data["agent"], "agent") if data.get("agent") else None
         typed["previews"] = PreviewConfig.from_json(data["previews"], "previews") if data.get("previews") else None
+        typed["site_helper"] = build(SiteHelperConfig, data.get("site_helper", {}), "site_helper")
         for key in ("base_dir", "state_dir"):
             if key in data:
                 typed[key] = Path(data[key])

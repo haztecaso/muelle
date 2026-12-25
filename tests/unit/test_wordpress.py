@@ -172,6 +172,15 @@ def test_dump_and_cleanup(wp: Path, tmp_path: Path) -> None:
     assert not dest.exists()
 
 
+def test_cleanup_removes_a_partial_dump_too(tmp_path: Path) -> None:
+    site = backup_site(tmp_path)
+    (tmp_path / "dumps").mkdir()
+    for name in ("db.sql", "db.sql.tmp"):
+        (tmp_path / "dumps" / name).write_text("x")
+    wordpress.cleanup(site, {})
+    assert list((tmp_path / "dumps").iterdir()) == []
+
+
 def test_a_failed_dump_leaves_nothing_and_keeps_the_previous_one(
     wp: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

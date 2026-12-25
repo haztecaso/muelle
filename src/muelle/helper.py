@@ -3,7 +3,8 @@
 systemd starts `muelle-site-helper <site>` once per connection to the site's
 socket (`Accept=yes`), as the site's user, with the connection on stdin and
 stdout. The process reads one JSON request line, runs one action of the
-site's kind (a whitelist, `ACTIONS`) and writes one JSON response line. Who
+site's kind (a whitelist, `ACTIONS`) within its budget (`budget`: `siteHelper.timeoutSec`, or
+`dumpTimeoutSec` for the dump) and writes one JSON response line. Who
 may connect is decided by the socket's permissions: the muelle group.
 
     request:  {"action": "<name>", "params": {...}}   (params optional)
@@ -15,8 +16,10 @@ may connect is decided by the socket's permissions: the muelle group.
 import json
 import os
 import pwd
+import signal
 import socket
 import sys
+import threading
 import traceback
 from collections.abc import Callable, Mapping
 from typing import IO, Any
@@ -30,12 +33,42 @@ type Action = Callable[[Any, dict[str, Any]], dict[str, Any]]
 # kind -> action name -> action(site, params)
 ACTIONS: dict[str, Mapping[str, Action]] = {"wordpress": wordpress.ACTIONS}
 MAX_REQUEST = 64 * 1024
-# above any siteHelper.timeoutSec in practice: systemd ends the request first
+# for the actions that are not a dump; above any siteHelper.timeoutSec in practice: the helper answers first
 CLIENT_TIMEOUT = 900
 
 
 class HelperError(Exception):
     pass
+
+
+def budget(action: str, config: Config) -> int:
+    """Seconds ACTION may run: the dump has its own limit, every other action the general one."""
+    limits = config.site_helper
+    return limits.dump_timeout_sec if action == "dump" else limits.timeout_sec
+
+
+def _expire(budget: int) -> Callable[[int, Any], None]:
+    def handler(signum: int, frame: Any) -> None:
+        raise ActionError(f"timed out after {budget} s")
+
+    return handler
+
+
+def _run_within(budget: int, action: Action, site: Site, params: dict[str, Any]) -> dict[str, Any]:
+    """Runs ACTION for at most BUDGET seconds: the alarm raises inside it, so its `finally` blocks run.
+
+    systemd's `RuntimeMaxSec` stays as the backstop that kills a request that ignores the alarm.
+    Signals only reach the main thread: the helper process serves from it; a caller in another
+    thread (a test serving over a socket) runs the action without a budget."""
+    if threading.current_thread() is not threading.main_thread():
+        return action(site, params)
+    previous = signal.signal(signal.SIGALRM, _expire(budget))
+    signal.alarm(budget)
+    try:
+        return action(site, params)
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
 
 
 def parse_request(line: bytes, kind: str) -> tuple[str, dict[str, Any]]:
@@ -72,7 +105,7 @@ def serve(config: Config, name: str, inp: IO[bytes], out: IO[bytes], user: str |
         if user != site.helper.user:
             raise HelperError(f"running as {user}, not {site.helper.user}")
         action, params = parse_request(inp.readline(MAX_REQUEST + 1), site.kind)
-        result = ACTIONS[site.kind][action](site, params)
+        result = _run_within(budget(action, config), ACTIONS[site.kind][action], site, params)
     except (HelperError, ActionError) as e:
         reply({"ok": False, "error": str(e)})
         return 1

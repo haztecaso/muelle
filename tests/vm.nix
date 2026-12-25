@@ -22,6 +22,8 @@
       };
       # MariaDB and php-fpm next to nginx
       virtualisation.memorySize = 2048;
+      # the backup subtests keep a handful of archives (borg wants free space beyond them)
+      virtualisation.diskSize = 4096;
       # the host picks the MariaDB package (see the host contract)
       services.mysql.package = pkgs.mariadb;
       # WordPress core, unconfigured: enough to run PHP through the pool
@@ -72,6 +74,11 @@
         enable = true;
         domain = "muelle.test";
         acmeHost = "muelle.test";
+        # a dump may outlive the limit of the other helper actions (see "site helper limits")
+        siteHelper = {
+          timeoutSec = 40;
+          dumpTimeoutSec = 60;
+        };
         # stand-in for an auth gate on the listing: /hooks/ and /status/ must stay open
         indexVhost.locations."/".extraConfig = ''
           if ($http_x_gate != "open") {
@@ -464,6 +471,27 @@
         machine.succeed(f"runuser -u wpwp -- wp --path={root} maintenance-mode status | grep -iv 'not active'")
         machine.succeed(f"runuser -u wpwp -- wp --path={root} maintenance-mode deactivate")
 
+    with subtest("site helper limits"):
+        # a table lock held by the site's own user (on a table WordPress does not read to start) makes only the dump wait
+        hold = lambda secs: machine.execute(
+            f"runuser -u wpwp -- mysql wpwp -e 'LOCK TABLES wp_commentmeta WRITE; SELECT SLEEP({secs})' >/dev/null 2>&1 &"
+        )
+        dumps = "/var/lib/muelle-backup-dumps/blog"
+        # longer than timeoutSec (40), shorter than dumpTimeoutSec (60): the backup completes
+        hold(50)
+        machine.sleep(2)
+        machine.succeed("systemctl start muelle-backup@blog.service || { cat /var/lib/muelle/backups/blog.run.json; false; }")
+        machine.succeed("jq -e '.ok == true' /var/lib/muelle/backups/blog.run.json")
+        machine.wait_until_succeeds("! pgrep -u wpwp -f 'SLEEP'")
+        # longer than dumpTimeoutSec: the helper stops the dump, answers a timeout and leaves nothing behind
+        hold(80)
+        machine.sleep(2)
+        machine.fail("systemctl start muelle-backup@blog.service")
+        machine.succeed("jq -e '.ok == false and (.error | test(\"timed out after 60 s\"))' /var/lib/muelle/backups/blog.run.json")
+        machine.fail(f"test -e {dumps}/db.sql || test -e {dumps}/db.sql.tmp")
+        machine.succeed(f"runuser -u wpwp -- wp --path={root} maintenance-mode status | grep -i 'not active'")
+        machine.wait_until_succeeds("! pgrep -u wpwp -f 'SLEEP'", timeout=60)
+
     with subtest("backup preview"):
         archive = sorted(machine.succeed(f"{borg} list --short {repo}").split())[-1]
         machine.wait_for_unit("muelle-agent.service")
@@ -492,7 +520,7 @@
         machine.succeed(f"systemctl show muelle-preview-php@{label}.service -p User | grep muelle-preview")
         # the archive is mounted by the backup identity, read-only, and held no lock
         machine.succeed(f"mount | grep muelle-preview/{label}/mnt | grep -E 'ro[,)]'")
-        machine.succeed("systemctl start muelle-backup@blog.service")
+        machine.succeed("systemctl start muelle-backup@blog.service || { cat /var/lib/muelle/backups/blog.run.json; false; }")
         machine.succeed("muelle backups blog | jq -e '.sites.blog.destinations.local.archives >= 3'")
         # writes land in the overlay, never in the archive or in the site
         machine.fail(f"touch /var/lib/muelle-preview/{label}/mnt/var/x")

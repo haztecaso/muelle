@@ -40,6 +40,10 @@ in
         max_artifact_bytes = cfg.maxArtifactBytes;
         max_extracted_bytes = cfg.maxExtractedBytes;
         max_artifact_files = cfg.maxArtifactFiles;
+        site_helper = {
+          timeout_sec = cfg.siteHelper.timeoutSec;
+          dump_timeout_sec = cfg.siteHelper.dumpTimeoutSec;
+        };
         backups =
           if cfg.backups.destinations == { } then
             null

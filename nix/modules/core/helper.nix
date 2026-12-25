@@ -34,7 +34,19 @@ in
     timeoutSec = mkOption {
       type = types.ints.positive;
       default = 120;
-      description = "Seconds a helper request may run before systemd stops it (`RuntimeMaxSec`).";
+      description = ''
+        Seconds a helper request may run before the helper stops it, and answers with a timeout.
+        The `dump` of a backed-up site has `dumpTimeoutSec` instead. systemd's `RuntimeMaxSec` of the
+        request is the longest of them plus 30 seconds, as a backstop.
+      '';
+    };
+    dumpTimeoutSec = mkOption {
+      type = types.ints.positive;
+      default = 3600;
+      description = ''
+        Seconds the database dump of a backed-up WordPress site may run. A dump that takes longer
+        is stopped, and the backup of that site fails with a timeout. At least `timeoutSec`.
+      '';
     };
     maxConnections = mkOption {
       type = types.ints.positive;
@@ -44,6 +56,13 @@ in
   };
 
   config = mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = hcfg.dumpTimeoutSec >= hcfg.timeoutSec;
+        message = "services.muelle.siteHelper.dumpTimeoutSec (${toString hcfg.dumpTimeoutSec}) must be at least timeoutSec (${toString hcfg.timeoutSec}).";
+      }
+    ];
+
     systemd.sockets = lib.mapAttrs' (
       name: _:
       lib.nameValuePair "muelle-site-${name}" {
@@ -79,7 +98,8 @@ in
           StandardInput = "socket";
           StandardOutput = "socket";
           StandardError = "journal";
-          RuntimeMaxSec = hcfg.timeoutSec;
+          RuntimeMaxSec =
+            (if builtins.elem "backup" e.capabilities then hcfg.dumpTimeoutSec else hcfg.timeoutSec) + 30;
           MemoryMax = hcfg.memoryMax;
           CPUQuota = hcfg.cpuQuota;
           UMask = "0077";

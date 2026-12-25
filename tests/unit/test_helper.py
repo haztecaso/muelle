@@ -1,13 +1,16 @@
+import dataclasses
 import io
 import json
+import signal
 import socket
 import threading
+import time
 from typing import Any
 
 import pytest
 
 from muelle import helper
-from muelle.config import Config
+from muelle.config import Config, SiteHelperConfig
 from muelle.sites import ActionError
 
 
@@ -32,6 +35,32 @@ def serve(config: Config, request: bytes, site: str = "blog", user: str = "wpblo
 def test_runs_a_whitelisted_action(config: Config) -> None:
     code, resp = serve(config, b'{"action": "echo", "params": {"a": 1}}\n')
     assert (code, resp) == (0, {"ok": True, "result": {"site": "blog", "params": {"a": 1}}})
+
+
+def test_the_dump_has_its_own_budget(config: Config) -> None:
+    limited = dataclasses.replace(config, site_helper=SiteHelperConfig(timeout_sec=5, dump_timeout_sec=50))
+    assert helper.budget("dump", limited) == 50
+    assert [helper.budget(a, limited) for a in ("inventory", "maintenance", "cleanup")] == [5, 5, 5]
+    assert helper.budget("inventory", config) == 120 and helper.budget("dump", config) == 3600  # the defaults
+
+
+def test_an_action_past_its_budget_is_stopped_and_cleans_up(config: Config, monkeypatch: pytest.MonkeyPatch) -> None:
+    ran: list[str] = []
+
+    def slow(site: Any, params: dict[str, Any]) -> dict[str, Any]:
+        try:
+            time.sleep(10)
+        finally:
+            ran.append("finally")
+        return {}
+
+    monkeypatch.setitem(helper.ACTIONS, "wordpress", {"slow": slow})
+    monkeypatch.setattr(helper, "budget", lambda action, config: 1)
+    started = time.monotonic()
+    code, resp = serve(config, b'{"action": "slow"}\n')
+    assert time.monotonic() - started < 5
+    assert (code, resp) == (1, {"ok": False, "error": "timed out after 1 s"}) and ran == ["finally"]
+    assert signal.getitimer(signal.ITIMER_REAL)[0] == 0  # no alarm left armed
 
 
 def test_params_are_optional(config: Config) -> None:
