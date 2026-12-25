@@ -134,7 +134,7 @@ the configuration (or its `backup.enable` is turned off), its archives stay
 in the repository. `muelle backups` lists them in
 `destinations.<name>.orphans`, by `<kind>_<site>`, with the number of
 archives and the last one (refreshed daily and after `muelle-backup
-orphan`). Names that are not exactly `<kind>_<site>_<timestamp>` are never
+orphan`, with its own age in `destinations.<name>.orphans_cache`). Names that are not exactly `<kind>_<site>_<timestamp>` are never
 reported. Nothing deletes them on its own: when you do not need them any
 more,
 

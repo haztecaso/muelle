@@ -93,6 +93,29 @@ def test_an_unreachable_destination_is_reported_not_raised(tmp_path):
     assert out["destinations"]["nas"]["error"] == "unreachable" and out["stale"]
 
 
+def test_an_unreadable_destination_keeps_its_last_good_facts_next_to_the_error(tmp_path):
+    cfg = make_config(tmp_path, dests=("nas", "cloud"))
+    inv.refresh(cfg, "shop", stores(nas=Store([LAST]), cloud=Store([LAST])), at(NOW))
+    later = NOW + timedelta(hours=2)
+    inv.refresh(cfg, "shop", stores(nas=Store([], fail=True), cloud=Store([LAST])), at(later))
+    out = seen(cfg, later)["destinations"]
+    nas = out["nas"]
+    assert nas["error"] == "unreachable" and nas["archives"] == 1 and nas["last"] == LAST
+    assert nas["last_time"] == "2026-12-10T06:00:00Z" and nas["size"]["deduplicated"] == 10
+    assert nas["stale"] is True and nas["age_seconds"] == 8 * 3600
+    assert "error" not in out["cloud"] and out["cloud"]["stale"] is False  # the other one is unaffected
+    # recovering drops the error
+    inv.refresh(cfg, "shop", stores(nas=Store([LAST]), cloud=Store([LAST])), at(later))
+    assert "error" not in seen(cfg, later)["destinations"]["nas"]
+
+
+def test_a_destination_that_was_never_read_has_the_error_and_no_facts(tmp_path):
+    cfg = make_config(tmp_path, dests=("nas",))
+    inv.refresh(cfg, "shop", stores(nas=Store([], fail=True)), at(NOW))
+    nas = seen(cfg, NOW)["destinations"]["nas"]
+    assert nas == {"error": "unreachable", "stale": True}
+
+
 def test_last_run_is_read_from_the_run_record_not_copied(tmp_path):
     cfg = make_config(tmp_path, dests=("nas",))
     (tmp_path / "state" / "backups").mkdir(parents=True)
@@ -135,6 +158,41 @@ def test_orphans_are_in_the_repositories_cache(tmp_path):
     assert repo["cache"]["fresh"] is True
 
 
+def test_a_failing_repo_info_still_refreshes_the_orphans_and_keeps_the_sizes(tmp_path):
+    cfg = make_config(tmp_path, dests=("nas",))
+    inv.refresh_all(cfg, stores(nas=Store([LAST])), at(NOW))
+
+    class NoInfo(Store):
+        def repo_info(self):
+            raise BorgError("no info")
+
+    later = NOW + timedelta(hours=3)
+    assert inv.refresh_all(cfg, stores(nas=NoInfo([LAST, "wordpress_old_20261201T060000Z"])), at(later)) == 1
+    repo = inv.read_repositories(cfg, later)["nas"]
+    assert repo["total_size"] == 1000 and repo["cache"]["error"] == "no info"
+    assert repo["orphans"] == {"wordpress_old": {"archives": 1, "last": "wordpress_old_20261201T060000Z"}}
+    assert repo["orphans_cache"]["error"] is None and repo["orphans_cache"]["generated_at"] == "2026-12-10T15:00:00Z"
+
+
+def test_a_failing_list_keeps_the_old_orphans_and_the_new_sizes(tmp_path):
+    cfg = make_config(tmp_path, dests=("nas",))
+    inv.refresh_all(cfg, stores(nas=Store([LAST, "wordpress_old_20261201T060000Z"])), at(NOW))
+
+    class NoList(Store):
+        def list(self, glob):
+            raise BorgError("no list")
+
+        def repo_info(self):
+            return {"cache": {"stats": {"total_size": 2000, "unique_csize": 80}}}
+
+    later = NOW + timedelta(hours=3)
+    assert inv.refresh_repositories(cfg, stores(nas=NoList([])), at(later)) is True
+    repo = inv.read_repositories(cfg, later)["nas"]
+    assert repo["total_size"] == 2000 and repo["cache"]["error"] is None
+    assert list(repo["orphans"]) == ["wordpress_old"] and repo["orphans_cache"]["error"] == "no list"
+    assert repo["orphans_cache"]["generated_at"] == "2026-12-10T12:00:00Z"
+
+
 def test_a_failed_refresh_of_a_repository_keeps_the_last_sizes(tmp_path):
     cfg = make_config(tmp_path, dests=("nas",))
     inv.refresh_all(cfg, stores(nas=Store([LAST])), at(NOW))
@@ -155,7 +213,12 @@ def test_refresh_all_drops_what_no_longer_exists(tmp_path):
     backups = tmp_path / "state" / "backups"
     (backups / "inventory").mkdir(parents=True)
     (backups / "repositories").mkdir(parents=True)
-    for gone in (backups / "inventory" / "removed.json", backups / "repositories" / "old-dest.json"):
+    (backups / "orphans").mkdir(parents=True)
+    for gone in (
+        backups / "inventory" / "removed.json",
+        backups / "repositories" / "old-dest.json",
+        backups / "orphans" / "old-dest.json",
+    ):
         gone.write_text("{}")
     legacy = [backups / "shop.json", backups / "_destinations.json"]
     for f in legacy:
@@ -163,4 +226,5 @@ def test_refresh_all_drops_what_no_longer_exists(tmp_path):
     inv.refresh_all(cfg, stores(nas=Store([LAST])), at(NOW))
     assert sorted(p.name for p in (backups / "inventory").iterdir()) == ["shop.json"]
     assert sorted(p.name for p in (backups / "repositories").iterdir()) == ["nas.json"]
+    assert sorted(p.name for p in (backups / "orphans").iterdir()) == ["nas.json"]
     assert not any(f.exists() for f in legacy)

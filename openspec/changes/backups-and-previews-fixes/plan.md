@@ -2,7 +2,7 @@
 name = "backups-and-previews-fixes"
 description = "Fix the backup run, the backup inventory, the site helper limits and group, and the lifecycle, transport and confinement of backup previews."
 created_at = "2026-12-23T09:53:35Z"
-last_implementation_at = "2026-12-25T21:33:00Z"
+last_implementation_at = "2026-12-25T21:51:43Z"
 backlog = [48, 51, 52] # 049 and 053 stay open: each phase that fixes a bullet comments on the item
 
 [created_by]
@@ -127,9 +127,9 @@ def read_repositories(config, now=None) -> dict[str, Any]
 - `tests/unit/test_backup_inventory.py`: `repo_info` failing still refreshes the orphans and keeps the old sizes with the error in `cache`; `list` failing keeps the old orphans with the error in `orphans_cache`; `refresh_all` drops both caches of a removed destination (`gc`).
 - `tests/unit/test_cli.py`: `muelle backups` prints `orphans_cache` and exits 0 for a repository error alone.
 
-- [ ] Edit `src/muelle/backup_inventory.py`: pass the previous value into `collect`, keep facts in `_destination`'s error path, split `_repository` into sizes and orphans, add the `ORPHANS` cache to `refresh_repositories`, `read_repositories` and `refresh_all`'s `gc`. Copy the pattern of `REPOSITORIES`.
-- [ ] Update the tests above and the module docstring.
-- [ ] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
+- [x] Edit `src/muelle/backup_inventory.py`: pass the previous value into `collect`, keep facts in `_destination`'s error path, split `_repository` into sizes and orphans, add the `ORPHANS` cache to `refresh_repositories`, `read_repositories` and `refresh_all`'s `gc`. Copy the pattern of `REPOSITORIES`.
+- [x] Update the tests above and the module docstring.
+- [x] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any.
 
 ### Phase 3: A dump may take as long as its limit
 
@@ -301,4 +301,4 @@ The services that mount the archive and the overlay have a memory limit and only
 
 ## Next step
 
-Run `/openspec-apply-change backups-and-previews-fixes` to implement the next phase (phase 2: the backup inventory keeps what it knew).
+Run `/openspec-apply-change backups-and-previews-fixes` to implement the next phase (phase 3: a dump may take as long as its limit).

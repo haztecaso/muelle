@@ -208,6 +208,25 @@ def test_backups_reads_the_cache(tmp_path: Path) -> None:
     assert shop["cache"]["fresh"] is True
 
 
+def test_backups_prints_the_orphans_cache_and_ignores_a_repository_error(tmp_path: Path) -> None:
+    from muelle import backup_inventory
+
+    cfg = make_config(tmp_path, dests=("nas",))
+    now = datetime.now(UTC)
+    last = {"destinations": {"nas": {**FRESH["destinations"]["nas"], "last_time": now.strftime("%Y-%m-%dT%H:%M:%SZ")}}}
+    cache_site(cfg, last, generated=now)
+
+    def broken() -> dict[str, Any]:
+        raise ZeroDivisionError("division by zero")
+
+    backup_inventory.repositories_cache(cfg).refresh("nas", broken, lambda: now)
+    backup_inventory.orphans_cache(cfg).refresh("nas", lambda: {"orphans": {}}, lambda: now)
+    code, out = run(cfg, "backups")
+    nas = json.loads(out)["destinations"]["nas"]
+    assert code == 0 and nas["orphans"] == {} and nas["orphans_cache"]["fresh"] is True
+    assert nas["cache"]["error"] == "division by zero"
+
+
 def test_backups_exits_1_when_there_is_no_inventory(tmp_path: Path) -> None:
     code, out = run(make_config(tmp_path, dests=("nas",)), "backups", "shop")
     assert code == 1 and json.loads(out)["sites"]["shop"]["cache"]["generated_at"] is None

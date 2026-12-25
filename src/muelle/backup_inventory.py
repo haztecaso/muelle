@@ -2,12 +2,14 @@
 
 Collected by the backup units, the only processes holding the repository
 secrets, and cached (see `muelle.cache`): per site in `<stateDir>/backups/inventory/<site>.json`,
-per destination in `<stateDir>/backups/repositories/<destination>.json` (repository size and
-orphaned archives). `muelle backups` only reads them. The cache stores facts (the time of each
+per destination in `<stateDir>/backups/repositories/<destination>.json` (repository size) and
+`<stateDir>/backups/orphans/<destination>.json` (orphaned archives): two caches, so that one
+failing does not hold the other back. `muelle backups` only reads them. The cache stores facts (the time of each
 site's last archive); `age_seconds` and `stale` are computed when reading, so they are never older
 than the read. A site is `stale` when any destination has no archive or its last one is older than
 `staleAfterHours`, or when its inventory is missing or older than `MAX_AGE`: unknown is not good.
-A destination that cannot be read is reported as `error`, not raised. A failed run shows in
+A destination that cannot be read is reported as `error`, not raised, next to the facts of its last
+good read (stale, with their age): an unreachable repository does not erase what was known. A failed run shows in
 `last_run` (read from the run record, not copied), not in `stale` (`muelle backups` exits 1 for both).
 Orphans are archives named like muelle's (`<kind>_<site>_<timestamp>`) of a site
 that is no longer backed up; they are reported, never pruned or deleted unasked.
@@ -29,6 +31,7 @@ from .store import BackupStore, BorgError
 MAX_AGE = timedelta(hours=26)
 INVENTORY = Spec("backups/inventory", MAX_AGE, "muelle-backup", lock_dir="backups/locks")
 REPOSITORIES = Spec("backups/repositories", MAX_AGE, "muelle-backup", lock_dir="backups/locks")
+ORPHANS = Spec("backups/orphans", MAX_AGE, "muelle-backup", lock_dir="backups/locks")
 
 
 def inventory_cache(config: Config) -> Cache[dict[str, Any]]:
@@ -37,6 +40,10 @@ def inventory_cache(config: Config) -> Cache[dict[str, Any]]:
 
 def repositories_cache(config: Config) -> Cache[dict[str, Any]]:
     return Cache(config, REPOSITORIES)
+
+
+def orphans_cache(config: Config) -> Cache[dict[str, Any]]:
+    return Cache(config, ORPHANS)
 
 
 def _stamp(archive: str) -> datetime:
@@ -90,31 +97,45 @@ def _destination(site: Site, store: BackupStore) -> dict[str, Any]:
         return {"error": str(e)}
 
 
-def collect(config: Config, name: str, stores: Mapping[str, BackupStore]) -> dict[str, Any]:
+def collect(
+    config: Config, name: str, stores: Mapping[str, BackupStore], previous: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """The inventory of site NAME; a destination that cannot be read keeps its facts from PREVIOUS."""
     site = config.sites[name]
-    return {"site": name, "kind": site.kind, "destinations": {d: _destination(site, s) for d, s in stores.items()}}
+    before = (previous or {}).get("destinations", {})
+    destinations: dict[str, Any] = {}
+    for dest, store in stores.items():
+        info = _destination(site, store)
+        if "error" in info:
+            info = {**{k: v for k, v in before.get(dest, {}).items() if k != "error"}, "error": info["error"]}
+        destinations[dest] = info
+    return {"site": name, "kind": site.kind, "destinations": destinations}
 
 
 def refresh(
     config: Config, name: str, stores: Mapping[str, BackupStore], clock: Clock = utcnow
 ) -> Entry[dict[str, Any]]:
-    return inventory_cache(config).refresh(name, lambda: collect(config, name, stores), clock)
+    cache = inventory_cache(config)
+    # the previous value is read when COLLECT runs, under the lock of the key
+    return cache.refresh(name, lambda: collect(config, name, stores, cache.read(name).value), clock)
 
 
-def _repository(config: Config, store: BackupStore) -> dict[str, Any]:
+def _sizes(store: BackupStore) -> dict[str, Any]:
     stats = store.repo_info()["cache"]["stats"]
-    found = orphans(config, store)
-    return {
-        "total_size": stats["total_size"],
-        "deduplicated_size": stats["unique_csize"],
-        "orphans": {k: {"archives": len(n), "last": n[-1]} for k, n in found.items()},
-    }
+    return {"total_size": stats["total_size"], "deduplicated_size": stats["unique_csize"]}
+
+
+def _orphans(config: Config, store: BackupStore) -> dict[str, Any]:
+    return {"orphans": {k: {"archives": len(n), "last": n[-1]} for k, n in orphans(config, store).items()}}
 
 
 def refresh_repositories(config: Config, stores: Mapping[str, BackupStore], clock: Clock = utcnow) -> bool:
-    """Refreshes the size and orphans of every destination's repository; True if one failed."""
-    cache = repositories_cache(config)
-    entries = [cache.refresh(dest, lambda s=store: _repository(config, s), clock) for dest, store in stores.items()]
+    """Refreshes the size and the orphans of every destination's repository, apart; True if one failed."""
+    sizes, found = repositories_cache(config), orphans_cache(config)
+    entries = []
+    for dest, store in stores.items():
+        entries.append(sizes.refresh(dest, lambda s=store: _sizes(s), clock))
+        entries.append(found.refresh(dest, lambda s=store: _orphans(config, s), clock))
     return any(e.error for e in entries)
 
 
@@ -128,6 +149,7 @@ def refresh_all(config: Config, stores: Mapping[str, BackupStore], clock: Clock 
     failed |= refresh_repositories(config, stores, clock)
     inventory_cache(config).gc(config.backed_up)
     repositories_cache(config).gc(stores)
+    orphans_cache(config).gc(stores)
     _remove_legacy_files(config)
     return 1 if failed else 0
 
@@ -143,13 +165,13 @@ def _aged(config: Config, info: dict[str, Any], now: datetime) -> dict[str, Any]
     """INFO of a destination with `age_seconds` and `stale`, as of NOW."""
     if config.backups is None:
         raise BackupError("no backup destinations configured")
-    if "error" in info:
+    if "error" in info and "archives" not in info:  # never read: no facts to age
         return {**info, "stale": True}
     when = parse_time(info.get("last_time"))
     if when is None:
         return {**info, "age_seconds": None, "stale": True}
     age = int((now - when).total_seconds())
-    return {**info, "age_seconds": age, "stale": age > config.backups.stale_after_hours * 3600}
+    return {**info, "age_seconds": age, "stale": "error" in info or age > config.backups.stale_after_hours * 3600}
 
 
 def view(config: Config, name: str, entry: Entry[dict[str, Any]], last_run: Any, now: datetime) -> dict[str, Any]:
@@ -181,11 +203,15 @@ def read_view(config: Config, name: str, now: datetime | None = None) -> dict[st
 
 
 def read_repositories(config: Config, now: datetime | None = None) -> dict[str, Any]:
-    """Size and orphans of each configured destination's repository, with the age of the numbers."""
+    """Size and orphans of each configured destination's repository, with the age of each."""
     moment = now or utcnow()
-    cache = repositories_cache(config)
     out: dict[str, Any] = {}
     for dest in config.backups.destinations if config.backups else ():
-        entry = cache.read(dest)
-        out[dest] = {**(entry.value or {}), "cache": entry.describe(moment, MAX_AGE)}
+        sizes, found = repositories_cache(config).read(dest), orphans_cache(config).read(dest)
+        out[dest] = {
+            **{k: v for k, v in (sizes.value or {}).items() if k in ("total_size", "deduplicated_size")},
+            **{k: v for k, v in (found.value or {}).items() if k == "orphans"},
+            "cache": sizes.describe(moment, MAX_AGE),
+            "orphans_cache": found.describe(moment, MAX_AGE),
+        }
     return out

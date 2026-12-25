@@ -93,8 +93,9 @@ Under `<stateDir>/backups/`, written by the backup units (user
 | file | content |
 |---|---|
 | `<site>.run.json` | the last run: `site`, `kind`, `started`, `finished`, `ok`, `error`, `maintenance_was_active`, and per destination `ok`, `archive`, `error`, `prune_error` |
-| `inventory/<site>.json` | cache of a site's archives: per destination `archives`, `last`, `last_time`, `size` (`original`, `compressed`, `deduplicated` bytes) or `error` |
-| `repositories/<destination>.json` | cache of a repository: `total_size`, `deduplicated_size`, `orphans` |
+| `inventory/<site>.json` | cache of a site's archives: per destination `archives`, `last`, `last_time`, `size` (`original`, `compressed`, `deduplicated` bytes); a destination that cannot be read has `error` next to the facts of its last good read |
+| `repositories/<destination>.json` | cache of a repository's size: `total_size`, `deduplicated_size` |
+| `orphans/<destination>.json` | cache of a repository's orphans: `orphans` (refreshed apart from the size, so one failing keeps the other's numbers) |
 | `locks/` | one lock per destination, and one per cache entry |
 
 `muelle backups` adds to each site's facts what depends on the time of the

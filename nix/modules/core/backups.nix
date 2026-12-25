@@ -173,6 +173,7 @@ in
       "d ${cfg.stateDir}/backups/locks 0770 muelle muelle-backup -"
       "d ${cfg.stateDir}/backups/inventory 0775 muelle muelle-backup -"
       "d ${cfg.stateDir}/backups/repositories 0775 muelle muelle-backup -"
+      "d ${cfg.stateDir}/backups/orphans 0775 muelle muelle-backup -"
       "d ${bcfg.dumpDir} 0755 root root -"
       # borg's cache, shared with the preview mounts
       "d /var/lib/muelle-backup 0750 muelle-backup muelle-backup -"
