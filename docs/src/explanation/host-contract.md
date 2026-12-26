@@ -77,6 +77,11 @@ no backups and assumes nothing of this section):
 - `passphraseFile` and `sshKeyFile` exist, readable by root, when
   `muelle-backup.service` starts; systemd passes them to the unit as
   credentials.
+- The system group `muelle-site` is free (muelle creates it). It authorizes the
+  site helper sockets: `muelle` and `muelle-backup` are its members, so the
+  backup user no longer belongs to `muelle` and cannot reach the agent or the
+  preview daemon. If you put other users in `muelle` so that they reach a site
+  helper, add them to `muelle-site` instead.
 - The system user and group `muelle-backup` are free. The unit runs as that
   user and reads every site's `root` through `CAP_DAC_READ_SEARCH`; it
   writes only to `<stateDir>/backups` and `/var/lib/muelle-backup` (borg's

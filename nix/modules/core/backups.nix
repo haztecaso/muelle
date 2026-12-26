@@ -161,8 +161,8 @@ in
     users.users.muelle-backup = {
       isSystemUser = true;
       group = "muelle-backup";
-      # reaches the helper sockets
-      extraGroups = [ "muelle" ];
+      # reaches the helper sockets, and nothing else of muelle's
+      extraGroups = [ "muelle-site" ];
     };
     users.groups.muelle-backup = { };
 

@@ -98,7 +98,7 @@ Some actions must run as a site's own user: wp-cli, because MariaDB
 authenticates WordPress's database user by the unix socket. muelle's units
 run as `muelle` with `NoNewPrivileges`, so they cannot switch users.
 Instead, each site with a helper has a socket, `/run/muelle/site/<name>.sock`,
-that only the `muelle` group can connect to. systemd starts
+that only the `muelle-site` group (`muelle` and the backup user) can connect to. systemd starts
 `muelle-site-helper` once per connection as the site's user, sandboxed and
 limited (`services.muelle.siteHelper`); it reads one JSON request, runs one
 action of the site's kind from a fixed list, and answers. The first action

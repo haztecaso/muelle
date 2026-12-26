@@ -78,8 +78,12 @@ in
       isSystemUser = true;
       group = "muelle";
       description = "muelle deploy receiver";
+      # reaches the site helper sockets
+      extraGroups = [ "muelle-site" ];
     };
     users.groups.muelle = { };
+    # the authorization of the site helper sockets: muelle and the backup user, nobody else
+    users.groups.muelle-site = { };
 
     systemd.tmpfiles.rules = [
       "d ${cfg.stateDir} 0755 muelle muelle -"

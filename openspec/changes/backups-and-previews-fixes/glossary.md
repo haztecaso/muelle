@@ -10,4 +10,4 @@ Was: only the `muelle` group could reach it.
 
 ### Sweep
 The periodic removal of backup previews that are expired, whose services are gone, or whose start never finished, and of the leftovers that no record accounts for.
-Was: the periodic removal of expired backup previews.
+Was: the periodic removal of h backup previews.

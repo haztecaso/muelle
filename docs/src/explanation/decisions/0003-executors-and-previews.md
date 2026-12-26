@@ -42,7 +42,7 @@ agent only holds the main host's *public* credential.
 **Privileges.** The agent is an unprivileged service that talks HTTP to other
 hosts. What a preview needs (mounting an archive as the backup identity,
 mounting an overlay, starting units as other users) goes through a root helper
-on a unix socket only the `muelle` group reaches, like the site helper. It
+on a unix socket only the `muelle` group reaches (the site helper has a group of its own, `muelle-site`). It
 validates every parameter and writes files that *static template units* read;
 no request value reaches a command line.
 

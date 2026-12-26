@@ -991,7 +991,7 @@ let
             "muelle-backup@"
             "muelle-backups-inventory"
           ];
-          groups = [ "muelle" ];
+          groups = [ "muelle-site" ];
           credentials = [ "key-nas:/run/secrets/key" ];
         };
       };
@@ -1110,6 +1110,9 @@ let
           exec = lib.hasSuffix "/bin/muelle-site-helper shop" service.serviceConfig.ExecStart;
           wpCli = lib.any (p: lib.hasPrefix "wp-cli" p.name) service.path;
           cacheDir = service.environment.WP_CLI_CACHE_DIR;
+          # the helper sockets have a group of their own: muelle and the backup user, not the muelle group
+          muelleGroups = c.users.users.muelle.extraGroups;
+          siteGroup = c.users.groups ? muelle-site;
         };
         expected = {
           sockets = [
@@ -1119,7 +1122,7 @@ let
           wantedBy = [ "sockets.target" ];
           ListenStream = "/run/muelle/site/shop.sock";
           Accept = true;
-          SocketGroup = "muelle";
+          SocketGroup = "muelle-site";
           SocketMode = "0660";
           MaxConnections = 4;
           User = "wpstore";
@@ -1133,6 +1136,8 @@ let
           exec = true;
           wpCli = true;
           cacheDir = "/tmp/wp-cli-cache";
+          muelleGroups = [ "muelle-site" ];
+          siteGroup = true;
         };
       };
     # the dump of a backed-up site has its own limit; the helper enforces each, systemd backs them up

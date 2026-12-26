@@ -39,3 +39,7 @@ Not fixed by phase 7 of `baseline-specs`: a `previewApex` that equals another st
 ### 2026-12-25T22:14:48Z
 
 backups-and-previews-fixes, phase 3: the helper timeout bullet and the dump budget are fixed: siteHelper.dumpTimeoutSec (default 3600) bounds the dump, the helper stops each action at its budget and cleans up, RuntimeMaxSec is the longest budget plus 30 s. The other bullets remain.
+
+### 2026-12-25T23:16:22Z
+
+backups-and-previews-fixes, phase 4: the group bullet is done: the site helper sockets belong to the new muelle-site group (members muelle and muelle-backup); muelle-backup no longer belongs to muelle. The dedicated group bullet is closed; other bullets remain.

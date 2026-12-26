@@ -168,7 +168,9 @@ in
         }
       ];
 
-      systemd.tmpfiles.rules = [ "d /run/muelle 0755 root root -" ];
+      # owned by muelle from the start: the agent's `RuntimeDirectory` would otherwise take it over,
+      # and with it every socket already inside (the site helpers', whose group is their authorization)
+      systemd.tmpfiles.rules = [ "d /run/muelle 0755 muelle muelle -" ];
 
       # Long-running, unlike the one-shot units: a switch restarts it. Jobs it was
       # running fail ("agent restarted"); previews already started are units of their own.

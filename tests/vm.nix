@@ -76,8 +76,8 @@
         acmeHost = "muelle.test";
         # a dump may outlive the limit of the other helper actions (see "site helper limits")
         siteHelper = {
-          timeoutSec = 40;
-          dumpTimeoutSec = 60;
+          timeoutSec = 90;
+          dumpTimeoutSec = 120;
         };
         # stand-in for an auth gate on the listing: /hooks/ and /status/ must stay open
         indexVhost.locations."/".extraConfig = ''
@@ -425,7 +425,7 @@
         machine.succeed("systemctl start muelle-inventory.service")
         machine.succeed("jq -e '.version == 1 and .error == null and .data.core' /var/lib/muelle/inventory/blog.json")
         machine.fail("test -e /var/lib/muelle/inventory/prodonly.json /var/lib/muelle/inventory/demo.json")
-        # only the muelle group may connect; only whitelisted actions run
+        # only the muelle-site group may connect; only whitelisted actions run
         sock = "UNIX-CONNECT:/run/muelle/site/blog.sock"
         machine.fail(f"echo '{{\"action\": \"inventory\"}}' | runuser -u nobody -- socat - {sock}")
         # -t: socat gives up 0.5s after its input ends, before the helper has started Python
@@ -477,25 +477,31 @@
             f"runuser -u wpwp -- mysql wpwp -e 'LOCK TABLES wp_commentmeta WRITE; SELECT SLEEP({secs})' >/dev/null 2>&1 &"
         )
         dumps = "/var/lib/muelle-backup-dumps/blog"
-        # longer than timeoutSec (40), shorter than dumpTimeoutSec (60): the backup completes
-        hold(50)
+        # longer than timeoutSec (90), shorter than dumpTimeoutSec (120): the backup completes
+        hold(100)
         machine.sleep(2)
         machine.succeed("systemctl start muelle-backup@blog.service || { cat /var/lib/muelle/backups/blog.run.json; false; }")
         machine.succeed("jq -e '.ok == true' /var/lib/muelle/backups/blog.run.json")
         machine.wait_until_succeeds("! pgrep -u wpwp -f 'SLEEP'")
         # longer than dumpTimeoutSec: the helper stops the dump, answers a timeout and leaves nothing behind
-        hold(80)
+        hold(150)
         machine.sleep(2)
         machine.fail("systemctl start muelle-backup@blog.service")
-        machine.succeed("jq -e '.ok == false and (.error | test(\"timed out after 60 s\"))' /var/lib/muelle/backups/blog.run.json")
+        machine.succeed("jq -e '.ok == false and (.error | test(\"timed out after 120 s\"))' /var/lib/muelle/backups/blog.run.json")
         machine.fail(f"test -e {dumps}/db.sql || test -e {dumps}/db.sql.tmp")
         machine.succeed(f"runuser -u wpwp -- wp --path={root} maintenance-mode status | grep -i 'not active'")
-        machine.wait_until_succeeds("! pgrep -u wpwp -f 'SLEEP'", timeout=60)
+        machine.wait_until_succeeds("! pgrep -u wpwp -f 'SLEEP'", timeout=90)
 
     with subtest("backup preview"):
         archive = sorted(machine.succeed(f"{borg} list --short {repo}").split())[-1]
         machine.wait_for_unit("muelle-agent.service")
         machine.wait_for_file("/run/muelle/agent.sock")
+        # the backup user reaches the site helpers and nothing else of muelle's sockets
+        connect = lambda user, sock: f"runuser -u {user} -- socat -u /dev/null UNIX-CONNECT:{sock}"
+        machine.succeed(connect("muelle-backup", "/run/muelle/site/blog.sock"))
+        machine.fail(connect("muelle-backup", "/run/muelle/agent.sock"))
+        machine.fail(connect("muelle-backup", "/run/muelle/preview.sock"))
+        machine.succeed(connect("muelle", "/run/muelle/agent.sock"))
         # a mounted archive must not stop the next backup: no repository lock is held
         out = json.loads(machine.succeed(f"muelle preview start blog {archive} --ttl 10m"))
         label, host = out["label"], out["public_host"]

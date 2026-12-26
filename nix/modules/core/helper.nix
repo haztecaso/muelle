@@ -1,5 +1,5 @@
 # The site helper: per registry entry with a `helper`, a socket that only the
-# muelle group can connect to and a service that runs one request per
+# muelle-site group (muelle and the backup user) can connect to and a service that runs one request per
 # connection as the site's user, sandboxed (`muelle-site-helper`).
 {
   config,
@@ -73,7 +73,7 @@ in
           Accept = true;
           # the socket's permissions are the authorization: muelle's processes only
           SocketUser = "root";
-          SocketGroup = "muelle";
+          SocketGroup = "muelle-site";
           SocketMode = "0660";
           DirectoryMode = "0755";
           MaxConnections = hcfg.maxConnections;

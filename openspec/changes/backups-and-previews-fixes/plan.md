@@ -2,7 +2,7 @@
 name = "backups-and-previews-fixes"
 description = "Fix the backup run, the backup inventory, the site helper limits and group, and the lifecycle, transport and confinement of backup previews."
 created_at = "2026-12-23T09:53:35Z"
-last_implementation_at = "2026-12-25T23:09:33Z"
+last_implementation_at = "2026-12-26T00:14:46Z"
 backlog = [48, 51, 52] # 049 and 053 stay open: each phase that fixes a bullet comments on the item
 
 [created_by]
@@ -50,6 +50,7 @@ A backup run names, prunes and records what it did correctly, the inventory neve
 **Site helper** (phases 3 and 4)
 
 - `dump` gets its own limit, `siteHelper.dumpTimeoutSec` (default 3600), and the helper enforces the budget of each action itself with an alarm that raises, so the `finally` of the dump runs and the caller gets a timeout message. `RuntimeMaxSec` of a backed-up site's helper becomes the longest budget plus 30 s and stays the backstop (instead of deriving the wp-cli timeouts from the remaining time, which would leave the six calls of an inventory unbounded by one number). Both numbers reach the Python side through the config JSON.
+- `/run/muelle` is created by tmpfiles as `muelle:muelle` (instead of `root`), found in phase 4: the agent unit's `RuntimeDirectory = "muelle"` chowned the directory and every socket inside to `muelle:muelle` on its first start, which defeated the `SocketGroup` of the site helpers.
 - The site helper sockets get the group `muelle-site`, which holds `muelle` and `muelle-backup`; `muelle-backup` leaves `muelle`. No option changes name or goes away, so there is no `mkRemovedOptionModule`: the migration note is in the host contract guide (operators who put their own users in `muelle` to reach a helper add them to `muelle-site`).
 
 **Backup previews** (phases 5 to 8)
@@ -176,19 +177,18 @@ users.groups.muelle-site = { };
 users.users.muelle.extraGroups = [ "muelle-site" ];
 users.users.muelle-backup.extraGroups = [ "muelle-site" ];   # was [ "muelle" ]
 systemd.sockets."muelle-site-<name>".socketConfig.SocketGroup = "muelle-site";
-# reservedAccounts of services.muelle.wordpress gains "muelle-site"
 ```
 
 **Tests**
 
-- `tests/eval.nix`: the helper sockets have `SocketGroup = "muelle-site"`; `muelle-backup` is in `muelle-site` and not in `muelle`; an `appName` of `muelle-site` fails the assertion.
+- `tests/eval.nix`: the helper sockets have `SocketGroup = "muelle-site"`; `muelle-backup` is in `muelle-site` and not in `muelle`; the `muelle` user is in `muelle-site` (an `appName` cannot be `muelle-site`: the option pattern has no hyphen, so `reservedAccounts` is unchanged).
 - `tests/vm.nix`: `muelle-backup` connects to a helper socket and to nothing of the agent's or preview daemon's sockets (`su -s /bin/sh muelle-backup`); the backup, the inventory timer and `muelle inventory` still work.
 - `tests/vm-executor.nix`: the preview start still works (the store unit runs as `muelle-backup`).
 
-- [ ] Edit `nix/modules/core/helper.nix`, `nix/modules/core/backups.nix`, `nix/modules/core/default.nix` and `nix/modules/wordpress/default.nix` (`reservedAccounts`).
-- [ ] Update the tests above, `docs/src/explanation/host-contract.md` (group and migration note: members of `muelle` who reach helpers join `muelle-site`) and `docs/src/explanation/security.md` if it names the group.
-- [ ] Comment on 053: the group bullet is done.
-- [ ] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any. Ask before running the NixOS VM tests.
+- [x] Edit `nix/modules/core/helper.nix`, `nix/modules/core/backups.nix`, and `nix/modules/core/default.nix` (the group and its members).
+- [x] Update the tests above, `docs/src/explanation/host-contract.md` (group and migration note: members of `muelle` who reach helpers join `muelle-site`) and `docs/src/explanation/security.md` if it names the group.
+- [x] Comment on 053: the group bullet is done.
+- [x] Run `scripts/check run` (the checks the changed files require, up to tier 1) and check the phase's behaviour. Fix issues if any. Ask before running the NixOS VM tests.
 
 ### Phase 5: The backup preview daemon knows what runs
 
@@ -301,4 +301,4 @@ The services that mount the archive and the overlay have a memory limit and only
 
 ## Next step
 
-Run `/openspec-apply-change backups-and-previews-fixes` to implement the next phase (phase 4: a group of its own for the site helpers).
+Run `/openspec-apply-change backups-and-previews-fixes` to implement the next phase (phase 5: the backup preview daemon knows what runs).
